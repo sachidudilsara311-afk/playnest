@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PlayNest Admin</title>
+<style>
+:root{--bg:#0f1024;--card:#1b1d3a;--fg:#eef0ff;--mute:#a5a9cf;--acc:#ffc83d;color-scheme:dark}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:20px 16px 40px}h1{margin:8px 0;color:var(--acc)}p{color:var(--mute)}
+input{width:100%;padding:11px;margin:4px 0 12px;border-radius:8px;border:1px solid #383b66;background:var(--card);color:var(--fg);font:inherit}
+.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
+.card{background:var(--card);border-radius:14px;overflow:hidden;padding-bottom:12px;text-align:center;overflow-wrap:anywhere}
+.cover{aspect-ratio:1;width:100%;object-fit:cover;display:grid;place-items:center;font-size:3rem;background:#2a2d58}
+.btn{display:inline-block;background:var(--acc);color:#211800;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
+.del{background:#ff6b6b}
+</style>
+</head>
+<body>
+<main>
+<h1>Admin</h1>
+<p><a class="btn" href="index.html">View site</a></p>
+<label>GitHub username<input id="owner" autocapitalize="off"></label>
+<label>Repository name<input id="repo" autocapitalize="off"></label>
+<label>Access token<input id="token" type="password"></label>
+<h2>Add or update a game</h2>
+<label>Game name<input id="name"></label>
+<label>Game files (select all: index.html, style.css, script.js, images)<input id="files" type="file" multiple></label>
+<label>Cover image (optional)<input id="cover" type="file" accept="image/*"></label>
+<button class="btn" id="up">Upload game</button>
+<p id="status" role="status"></p>
+<h2>My games</h2>
+<button class="btn" id="load">Load list</button>
+<div class="grid" id="list" style="margin-top:12px"></div>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $("status").textContent = t;
+if (location.hostname.endsWith(".github.io")) {
+  $("owner").value = location.hostname.split(".")[0];
+  const first = location.pathname.split("/")[1];
+  $("repo").value = first && !first.endsWith(".html") ? first : location.hostname;
+}
+async function api(path, method = "GET", body) {
+  const url = `https://api.github.com/repos/${$("owner").value.trim()}/${$("repo").value.trim()}/contents/` +
+    path.split("/").map(encodeURIComponent).join("/");
+  const r = await fetch(url, { method, cache: "no-store", body: body && JSON.stringify(body),
+    headers: { Authorization: "Bearer " + $("token").value.trim(), Accept: "application/vnd.github+json" } });
+  if (r.status === 404 && method === "GET") return null;
+  if (!r.ok) throw new Error("GitHub error " + r.status + ". Check username, repository and token.");
+  return r.json();
+}
+const b64 = blob => new Promise((ok, no) => { const f = new FileReader(); f.onload = () => ok(f.result.split(",")[1]); f.onerror = no; f.readAsDataURL(blob); });
+async function put(path, content) {
+  const old = await api(path);
+  await api(path, "PUT", { message: "Update " + path, content, sha: old?.sha });
+}
+async function readList() {
+  const f = await api("games.json");
+  if (!f) return [];
+  return JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(f.content.replace(/\n/g, "")), c => c.charCodeAt(0))));
+}
+const saveList = list => put("games.json", btoa(String.fromCharCode(...new TextEncoder().encode(JSON.stringify(list, null, 2)))));
+async function run(job) {
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
+  try { await job(); } catch (e) { say(e.message); }
+  document.querySelectorAll("button").forEach(b => b.disabled = false);
+}
+function render(list) {
+  $("list").replaceChildren(...list.map(g => {
+    const card = document.createElement("div"); card.className = "card";
+    const h = document.createElement("h3"); h.textContent = g.name;
+    const b = document.createElement("button"); b.className = "btn del"; b.textContent = "Remove";
+    let sure = false;
+    b.onclick = () => {
+      if (!sure) { sure = true; b.textContent = "Tap again"; return; }
+      run(async () => { const next = (await readList()).filter(x => x.path !== g.path); await saveList(next); render(next); say("Removed from the site."); });
+    };
+    card.append(h, b); return card;
+  }));
+}
+$("load").onclick = () => run(async () => { render(await readList()); say("List loaded."); });
+$("up").onclick = () => run(async () => {
+  const name = $("name").value.trim(), files = [...$("files").files], cover = $("cover").files[0];
+  if (!name || !files.length || !$("token").value) return say("Enter the token, a game name and choose files.");
+  const htmls = files.filter(f => /\.html?$/i.test(f.name));
+  const main = files.find(f => f.name.toLowerCase() === "index.html") || (htmls.length === 1 ? htmls[0] : null);
+  if (!main) return say("Include one file named index.html.");
+  const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game-" + [...name].map(c => c.codePointAt(0).toString(36)).join("").slice(0, 40);
+  const dir = "games/" + slug;
+  for (const f of files) { say("Uploading " + f.name + "…"); await put(dir + "/" + (f === main ? "index.html" : f.name), await b64(f)); }
+  const list = await readList(), old = list.find(g => g.path === dir + "/index.html");
+  let coverPath = old?.cover || "";
+  if (cover) { coverPath = dir + "/cover." + cover.name.split(".").pop().toLowerCase(); await put(coverPath, await b64(cover)); }
+  const next = [{ name, path: dir + "/index.html", cover: coverPath }, ...list.filter(g => g !== old)];
+  await saveList(next); render(next);
+  say("Done! The game appears on the site in a few minutes.");
+});
+</script>
+</body>
+</html>
