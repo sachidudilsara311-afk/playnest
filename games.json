@@ -1,5 +1,10 @@
 [
   {
+    "name": "Color Sort",
+    "path": "games/color-sort/index.html",
+    "cover": ""
+  },
+  {
     "name": "block world",
     "path": "games/block-world/index.html",
     "cover": ""
