@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+  <meta name="theme-color" content="#2b1055">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>Color Sort</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- Icon sprite (inline, so the game has zero external dependencies and works offline) -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <symbol id="i-play" viewBox="0 0 24 24"><polygon points="7 4 20 12 7 20 7 4" fill="currentColor"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><rect x="6" y="4" width="4" height="16" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="4" height="16" rx="1.5" fill="currentColor"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><polyline points="9 14 4 9 9 4"/><path d="M20 20v-7a4 4 0 0 0-4-4H4"/></symbol>
+  <symbol id="i-restart" viewBox="0 0 24 24"><polyline points="1 4 1 10 7 10"/><path d="M3.51 15a9 9 0 1 0 2.13-9.36L1 10"/></symbol>
+  <symbol id="i-hint" viewBox="0 0 24 24"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.2 1 2V17h6v-.3c0-.8.4-1.5 1-2A7 7 0 0 0 12 2z"/></symbol>
+  <symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/></symbol>
+  <symbol id="i-sliders" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></symbol>
+  <symbol id="i-sound-on" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><path d="M19.07 4.93a10 10 0 0 1 0 14.14"/><path d="M15.54 8.46a5 5 0 0 1 0 7.07"/></symbol>
+  <symbol id="i-sound-off" viewBox="0 0 24 24"><polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5"/><line x1="23" y1="9" x2="17" y2="15"/><line x1="17" y1="9" x2="23" y2="15"/></symbol>
+  <symbol id="i-grid" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" fill="currentColor"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><line x1="5" y1="12" x2="19" y2="12"/><polyline points="12 5 19 12 12 19"/></symbol>
+  <symbol id="i-back" viewBox="0 0 24 24"><line x1="19" y1="12" x2="5" y2="12"/><polyline points="12 19 5 12 12 5"/></symbol>
+  <symbol id="i-vibrate" viewBox="0 0 24 24"><rect x="8" y="3" width="8" height="18" rx="2"/><path d="M4 8v8"/><path d="M20 8v8"/></symbol>
+</svg>
+
+<div id="app">
+
+  <!-- ===================== MAIN MENU ===================== -->
+  <section id="screen-menu" class="screen active">
+    <div class="bubbles" id="bubbles" aria-hidden="true"></div>
+
+    <div class="menu-top">
+      <button class="icon-btn" data-action="toggle-sound" aria-label="Toggle sound">
+        <svg class="ic" data-sound-icon><use href="#i-sound-on"/></svg>
+      </button>
+      <button class="icon-btn" data-action="open-settings" aria-label="Settings">
+        <svg class="ic"><use href="#i-sliders"/></svg>
+      </button>
+    </div>
+
+    <h1 class="logo" aria-label="Color Sort">
+      <span class="logo-line" aria-hidden="true">
+        <span style="--c:#ff4757;--d:0">C</span><span style="--c:#ff9f1a;--d:1">O</span><span style="--c:#ffd32a;--d:2">L</span><span style="--c:#2ed573;--d:3">O</span><span style="--c:#1e90ff;--d:4">R</span>
+      </span>
+      <span class="logo-line" aria-hidden="true">
+        <span style="--c:#a55eea;--d:5">S</span><span style="--c:#ff78b5;--d:6">O</span><span style="--c:#18dcff;--d:7">R</span><span style="--c:#c4e538;--d:8">T</span>
+      </span>
+    </h1>
+
+    <div class="menu-tubes" id="menu-tubes" aria-hidden="true"></div>
+
+    <div class="progress-card glass">
+      <div class="pc-row">
+        <span>Level <b id="menu-level">1</b></span>
+        <span><svg class="ic star-ic"><use href="#i-star"/></svg> <b id="menu-stars">0</b> / <span id="menu-stars-max">300</span></span>
+      </div>
+      <div class="pc-bar"><i id="menu-bar"></i></div>
+      <div class="pc-sub"><span id="menu-done">0</span> of <span id="menu-total">100</span> levels cleared</div>
+    </div>
+
+    <div class="menu-actions">
+      <button class="btn btn-primary btn-xl pulse" data-action="play">
+        <svg class="ic"><use href="#i-play"/></svg>Play
+      </button>
+      <button class="btn btn-glass" data-action="open-levels">
+        <svg class="ic"><use href="#i-grid"/></svg>Levels
+      </button>
+    </div>
+
+    <!-- AD PLACEMENT: optional menu banner. Collapsed (0px) until AdManager reports a banner. -->
+    <div class="ad-slot" id="ad-banner-menu" data-ad="banner"></div>
+  </section>
+
+  <!-- ===================== LEVEL SELECT ===================== -->
+  <section id="screen-levels" class="screen">
+    <header class="sub-header">
+      <button class="icon-btn" data-action="back-menu" aria-label="Back"><svg class="ic"><use href="#i-back"/></svg></button>
+      <h2>Select Level</h2>
+      <span class="spacer"></span>
+    </header>
+    <div class="level-grid" id="level-grid"></div>
+    <div class="ad-slot" id="ad-banner-levels" data-ad="banner"></div>
+  </section>
+
+  <!-- ===================== GAME ===================== -->
+  <section id="screen-game" class="screen">
+    <header class="hud">
+      <button class="icon-btn" data-action="pause" aria-label="Pause"><svg class="ic"><use href="#i-pause"/></svg></button>
+      <div class="hud-center">
+        <div class="chip"><span class="chip-label">Level</span><span class="chip-value" id="hud-level">1</span></div>
+        <div class="chip"><span class="chip-label">Moves</span><span class="chip-value" id="hud-moves">0</span></div>
+      </div>
+      <button class="icon-btn" data-action="toggle-sound" aria-label="Toggle sound">
+        <svg class="ic" data-sound-icon><use href="#i-sound-on"/></svg>
+      </button>
+    </header>
+
+    <main class="board" id="board"></main>
+
+    <footer class="controls">
+      <button class="ctrl" id="btn-undo" data-action="undo" aria-label="Undo">
+        <span class="ctrl-circle"><svg class="ic"><use href="#i-undo"/></svg></span><span class="ctrl-label">Undo</span>
+      </button>
+      <button class="ctrl" data-action="restart" aria-label="Restart">
+        <span class="ctrl-circle"><svg class="ic"><use href="#i-restart"/></svg></span><span class="ctrl-label">Restart</span>
+      </button>
+      <!-- AD PLACEMENT: rewarded ad for hints. Enable with CONFIG.ads.hintsRequireRewardedAd in script.js -->
+      <button class="ctrl" id="btn-hint" data-action="hint" aria-label="Hint">
+        <span class="ctrl-circle"><svg class="ic"><use href="#i-hint"/></svg></span><span class="ctrl-label">Hint</span>
+      </button>
+    </footer>
+
+    <!-- AD PLACEMENT: bottom banner during gameplay. -->
+    <div class="ad-slot" id="ad-banner-game" data-ad="banner"></div>
+  </section>
+
+  <!-- ===================== MODALS ===================== -->
+  <div class="modal" id="modal-pause">
+    <div class="panel glass">
+      <h2>Paused</h2>
+      <div class="stack">
+        <button class="btn btn-primary" data-action="resume"><svg class="ic"><use href="#i-play"/></svg>Resume</button>
+        <button class="btn btn-glass" data-action="restart"><svg class="ic"><use href="#i-restart"/></svg>Restart</button>
+        <button class="btn btn-glass" data-action="to-levels"><svg class="ic"><use href="#i-grid"/></svg>Levels</button>
+        <button class="btn btn-glass" data-action="to-menu"><svg class="ic"><use href="#i-home"/></svg>Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-settings">
+    <div class="panel glass">
+      <h2>Settings</h2>
+      <div class="setting-row">
+        <span><svg class="ic"><use href="#i-sound-on"/></svg> Sound</span>
+        <button class="switch" role="switch" aria-checked="true" data-action="toggle-sound" data-switch="sound" aria-label="Sound"><i></i></button>
+      </div>
+      <div class="setting-row">
+        <span><svg class="ic"><use href="#i-vibrate"/></svg> Vibration</span>
+        <button class="switch" role="switch" aria-checked="true" data-action="toggle-vibration" data-switch="vibration" aria-label="Vibration"><i></i></button>
+      </div>
+      <div class="stack">
+        <button class="btn btn-danger" data-action="reset-ask">Reset progress</button>
+        <button class="btn btn-glass" data-action="close-modal">Close</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-confirm">
+    <div class="panel glass">
+      <h2>Reset progress?</h2>
+      <p class="sub">All unlocked levels and stars will be erased. This can't be undone.</p>
+      <div class="stack">
+        <button class="btn btn-danger" data-action="reset-yes">Yes, reset</button>
+        <button class="btn btn-glass" data-action="close-modal">Cancel</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal" id="modal-complete">
+    <div class="panel glass">
+      <h2 id="cmp-title">Level Complete!</h2>
+      <p class="sub" id="cmp-level">Level 1</p>
+      <div class="stars" id="cmp-stars">
+        <svg class="star"><use href="#i-star"/></svg>
+        <svg class="star"><use href="#i-star"/></svg>
+        <svg class="star"><use href="#i-star"/></svg>
+      </div>
+      <div class="stats">
+        <div><span>Moves</span><b id="cmp-moves">0</b></div>
+        <div><span>Time</span><b id="cmp-time">0:00</b></div>
+        <div><span>Best</span><b id="cmp-best">0</b></div>
+      </div>
+      <p class="new-best" id="cmp-newbest" hidden>New best!</p>
+      <div class="stack">
+        <!-- AD PLACEMENT: interstitial runs between selected levels when "Next" is tapped (see AdManager.maybeShowInterstitial). -->
+        <button class="btn btn-primary" id="btn-next" data-action="next">Next Level <svg class="ic"><use href="#i-next"/></svg></button>
+        <div class="btn-row">
+          <button class="btn btn-glass" data-action="replay"><svg class="ic"><use href="#i-restart"/></svg>Replay</button>
+          <button class="btn btn-glass" data-action="to-levels"><svg class="ic"><use href="#i-grid"/></svg>Levels</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <canvas id="confetti" aria-hidden="true"></canvas>
+</div>
+
+<script src="script.js"></script>
+</body>
+</html>
