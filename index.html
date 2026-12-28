@@ -1,47 +1,116 @@
 <!doctype html>
-<html lang="en">
+<html lang="si">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>PlayNest</title>
+<title>Games</title>
 <style>
 :root{--bg:#0f1024;--card:#1b1d3a;--fg:#eef0ff;--mute:#a5a9cf;--acc:#ffc83d;color-scheme:dark}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
-main{max-width:900px;margin:auto;padding:20px 16px 40px}h1{margin:8px 0;color:var(--acc)}p{color:var(--mute)}
-input{width:100%;padding:11px;margin:4px 0 12px;border-radius:8px;border:1px solid #383b66;background:var(--card);color:var(--fg);font:inherit}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:20px 16px 40px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+#logo{height:48px;max-width:180px;object-fit:contain}
+h1{margin:8px 0;color:var(--acc);font-size:1.8rem;overflow-wrap:anywhere}
+.stats{display:flex;gap:16px;flex-wrap:wrap;color:var(--mute);font-size:.9rem;margin:4px 0 12px}
+input{width:100%;padding:11px;margin:4px 0 8px;border-radius:8px;border:1px solid #383b66;background:var(--card);color:var(--fg);font:inherit}
+.chips{display:flex;gap:8px;overflow-x:auto;padding:6px 0 12px}
+.chip{flex:none;border:1px solid #383b66;background:var(--card);color:var(--fg);border-radius:999px;padding:6px 14px;font:inherit;cursor:pointer}
+.chip.on{background:var(--acc);color:#211800;border-color:var(--acc);font-weight:700}
 .grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}
-.card{background:var(--card);border-radius:14px;overflow:hidden;padding-bottom:12px;text-align:center;overflow-wrap:anywhere}
-.cover{aspect-ratio:1;width:100%;object-fit:cover;display:grid;place-items:center;font-size:3rem;background:#2a2d58}
+.card{background:var(--card);border-radius:14px;overflow:hidden;padding-bottom:12px;text-align:center;overflow-wrap:anywhere;min-width:0}
+.cover{aspect-ratio:1;width:100%;object-fit:cover;display:grid;place-items:center;font-size:3rem;font-weight:700;color:var(--acc);background:#2a2d58}
+.card h3{margin:10px 8px 2px;font-size:1rem}
+.cat{margin:0 0 8px;color:var(--mute);font-size:.85rem}
 .btn{display:inline-block;background:var(--acc);color:#211800;border:0;border-radius:8px;padding:9px 18px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer}
-.del{background:#ff6b6b}
+#msg{color:var(--mute)}
 </style>
 </head>
 <body>
 <main>
-<h1>🎮 PlayNest</h1>
-<p>Tap a game and play. No download needed.</p>
+<header class="top">
+<img id="logo" alt="" hidden>
+<h1 id="sname">Games</h1>
+</header>
+<p class="stats"><span id="live"></span><span id="views"></span></p>
 <input id="q" type="search" placeholder="Search games">
+<div class="chips" id="chips"></div>
 <div class="grid" id="list"></div>
 <p id="msg">Loading…</p>
 </main>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-database-compat.js"></script>
+<script src="online.js"></script>
 <script>
-let games = [];
 const $ = id => document.getElementById(id);
+let site = { name: "Games", categories: ["Action", "Puzzle", "Adventure", "Casual"], logo: "" };
+let games = [];
+let cat = "All";
+
+const load = u => fetch(u + "?t=" + Date.now(), { cache: "no-store" })
+  .then(r => r.ok ? r.json() : null).catch(() => null);
+
+function renderSite() {
+  $("sname").textContent = site.name;
+  document.title = site.name;
+  if (site.logo) {
+    const img = $("logo");
+    img.onerror = () => { img.hidden = true; };
+    img.src = site.logo;
+    img.hidden = false;
+  }
+}
+
+function renderChips() {
+  const list = [...site.categories];
+  games.forEach(g => { const c = g.category || "Other"; if (!list.includes(c)) list.push(c); });
+  $("chips").replaceChildren(...["All", ...list].map(c => {
+    const b = document.createElement("button");
+    b.className = "chip" + (c === cat ? " on" : "");
+    b.textContent = c;
+    b.onclick = () => { cat = c; renderChips(); show(); };
+    return b;
+  }));
+}
+
 function show() {
-  const found = games.filter(g => g.name.toLowerCase().includes($("q").value.toLowerCase()));
+  const q = $("q").value.trim().toLowerCase();
+  const found = games.filter(g =>
+    (cat === "All" || (g.category || "Other") === cat) && g.name.toLowerCase().includes(q));
   $("list").replaceChildren(...found.map(g => {
-    const card = document.createElement("div"); card.className = "card";
-    const cover = document.createElement(g.cover ? "img" : "div"); cover.className = "cover";
-    if (g.cover) { cover.src = g.cover; cover.alt = ""; } else cover.textContent = "🎲";
-    const h = document.createElement("h3"); h.textContent = g.name;
-    const a = document.createElement("a"); a.className = "btn"; a.textContent = "Play"; a.href = g.path;
-    card.append(cover, h, a); return card;
+    const card = document.createElement("div");
+    card.className = "card";
+    const cover = document.createElement(g.cover ? "img" : "div");
+    cover.className = "cover";
+    if (g.cover) { cover.src = g.cover; cover.alt = ""; cover.loading = "lazy"; }
+    else cover.textContent = (g.name || "?").charAt(0).toUpperCase();
+    const h = document.createElement("h3");
+    h.textContent = g.name;
+    const c = document.createElement("p");
+    c.className = "cat";
+    c.textContent = g.category || "Other";
+    const a = document.createElement("a");
+    a.className = "btn";
+    a.textContent = "Play";
+    a.href = g.path;
+    card.append(cover, h, c, a);
+    return card;
   }));
   $("msg").textContent = found.length ? "" : games.length ? "No games match." : "New games coming soon.";
 }
+
 $("q").addEventListener("input", show);
-fetch("games.json?t=" + Date.now()).then(r => r.ok ? r.json() : []).then(d => { games = d; show(); })
-  .catch(() => $("msg").textContent = "Could not load games. Please refresh.");
+
+(async () => {
+  const s = await load("site.json");
+  if (s) site = { ...site, ...s };
+  renderSite();
+  const g = await load("games.json");
+  if (g === null) { $("msg").textContent = "Could not load games. Please refresh."; return; }
+  games = Array.isArray(g) ? g : [];
+  renderChips();
+  show();
+})();
 </script>
 </body>
 </html>
