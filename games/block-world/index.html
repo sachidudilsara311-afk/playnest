@@ -73,6 +73,14 @@ button.on{background:var(--gold)}
 #sleep{position:fixed;inset:0;background:#070b1e;color:#fff;display:grid;place-items:center;font-size:24px;font-weight:700;z-index:9;animation:dusk 3s both}
 @keyframes dusk{0%{opacity:0}25%,75%{opacity:1}100%{opacity:0}}
 @media (orientation:portrait){body.anyway #timeBox{top:auto;bottom:230px}}
+#giftBtn.ready{background:var(--gold)}
+#levelLine{color:var(--blue)}
+@media (max-width:760px){#menu{gap:5px}#menu button{padding:8px 9px}}
+#questBtn.ready{background:var(--gold)}
+input{font:700 14px Fredoka,system-ui,sans-serif;flex:1;min-width:0;padding:8px;border:2px solid var(--line);border-radius:8px;user-select:text;-webkit-user-select:text;touch-action:manipulation}
+@media (max-width:760px){#menu{gap:4px}#menu button{padding:8px 7px;font-size:13px}}
+#goal{display:flex;align-items:center;gap:8px;width:max-content}
+#hud #goal button{box-shadow:none;background:rgba(255,255,255,.2);color:#fff;padding:3px 8px;font-size:12px;flex:none}
 </style>
 </head>
 <body>
@@ -80,11 +88,13 @@ button.on{background:var(--gold)}
 
 <div id="hud">
   <div id="coins" class="chip"><i class="coin"></i><span id="coinText">500</span></div>
-  <div id="timeBox" class="chip"><span id="timeText"></span><span id="energy" role="meter" aria-label="Energy"><i id="energyFill"></i></span></div>
-  <div id="goal" class="chip"></div>
+  <div id="timeBox" class="chip"><span id="timeText"></span><br><span id="levelLine"></span><span id="energy" role="meter" aria-label="Energy"><i id="energyFill"></i></span></div>
+  <div id="goal" class="chip"><span id="goalText"></span><button id="goalClose" aria-label="Hide this message">&#10005;</button></div>
   <nav id="menu">
     <button data-open="bag">Bag</button>
     <button data-open="shop">Shop</button>
+    <button data-open="daily" id="giftBtn">Gift</button>
+    <button data-open="quests" id="questBtn">Quests</button>
     <button id="buildBtn">Build</button>
     <button data-open="settings" aria-label="Settings">&#9881;</button>
   </nav>
@@ -137,7 +147,7 @@ button.on{background:var(--gold)}
 <script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
 <script type="module">
 // js/main.js
-import * as THREE7 from "three";
+import * as THREE10 from "three";
 
 // js/config.js
 var START_COINS = 500;
@@ -217,6 +227,7 @@ var TOOLS = {
   ironAxe: { name: "Iron axe", price: 150, detail: "Chops twice as fast" },
   bigCan: { name: "Big watering can", price: 200, detail: "Waters the plots around you too" },
   scythe: { name: "Scythe", price: 350, detail: "Harvests the ripe plots around you too" },
+  pickaxe: { name: "Pickaxe", price: 300, detail: "Breaks rock and mines ore" },
   richSoil: { name: "Rich soil", price: 500, detail: "Crops planted from now grow 25% faster" }
 };
 var SPRINKLER = { price: 60, wood: 10, reach: 3.8 };
@@ -228,11 +239,68 @@ var FISH = {
 };
 var POND = { price: 150, wood: 20, max: 4, capacity: 6, feedPrice: 5, feedSeconds: 120 };
 var DAY_OPTIONS = [5, 10, 20];
+var xpForLevel = (level2) => 25 * level2 * (level2 - 1);
+var XP = { harvest: 5, collect: 6, chop: 10, fish: 15, village: 50 };
+var DAILY = [50, 75, 100, 150, 200, 250, 400];
+var WORKER = { price: 500, level: 13, name: "Jack" };
+var VILLAGE = { x1: 6, x2: 32, z1: -62, z2: -42, gate1: 16, gate2: 20.8, bushes: 3, bushHits: 2, bonus: 1.3, level: 5, name: "Henry" };
+var FINDS = {
+  stone: { name: "Stone", sell: 6, color: 10133675 },
+  copper: { name: "Copper ore", sell: 25, color: 14254152 },
+  silver: { name: "Silver ore", sell: 60, color: 14674162 },
+  gold: { name: "Gold ore", sell: 140, color: 16765503 },
+  crystal: { name: "Crystal", sell: 220, color: 8254463 },
+  glowcap: { name: "Glowcap", sell: 35, color: 7208880 },
+  moonflower: { name: "Moonflower", sell: 90, color: 13350655 },
+  gel: { name: "Slime gel", sell: 45, color: 9240422 },
+  idol: { name: "Golden idol", sell: 3e3, color: 16757504 }
+};
+var UNDER = { x: 300, z: 0, half: 30 };
+var ENTRANCE = { x: -33, z: 31 };
+var WELL = { x: 19, z: -52 };
+var PETS = {
+  dog: { name: "Puppy", price: 400 },
+  cat: { name: "Kitten", price: 350 },
+  rabbit: { name: "Bunny", price: 250 }
+};
+var PET_FIND_SECONDS = 180;
+var PET_LEVEL = 8;
+var STORY = [
+  { text: "Harvest 5 crops", stat: "harvest", goal: 5, coins: 60, xp: 40 },
+  { text: "Collect 3 animal products", stat: "collect", goal: 3, coins: 100, xp: 60 },
+  { text: "Cut down 3 grown trees", stat: "chop", goal: 3, coins: 100, xp: 60 },
+  { text: "Earn 300 coins by selling", stat: "earned", goal: 300, coins: 120, xp: 80 },
+  { text: "Harvest 3 fish from a pond", stat: "fish", goal: 3, coins: 200, xp: 120 },
+  { text: "Look past the thicket across the river (level 5)", flag: "village", goal: 1, coins: 300, xp: 150 },
+  { text: "Harvest 30 crops", stat: "harvest", goal: 30, coins: 300, xp: 200 },
+  { text: "Mine 10 rocks somewhere deep", stat: "mine", goal: 10, coins: 400, xp: 250 },
+  { text: "Find the three rune stones", flag: "runes", goal: 3, coins: 500, xp: 300 },
+  { text: "Open what the runes keep shut", flag: "vault", goal: 1, coins: 1e3, xp: 500 }
+];
+var DAILY_QUESTS = {
+  harvest: { text: "Harvest 10 crops", goal: 10 },
+  plant: { text: "Plant 10 seeds", goal: 10 },
+  earned: { text: "Earn 200 coins by selling", goal: 200 },
+  chop: { text: "Cut down 3 trees", goal: 3 },
+  collect: { text: "Collect 3 animal products", goal: 3 },
+  fish: { text: "Harvest 2 fish", goal: 2 },
+  mine: { text: "Mine 5 rocks", goal: 5 }
+};
+var DAILY_QUEST_REWARD = { coins: 80, xp: 50 };
 
 // js/state.js
 var zero = (obj) => Object.fromEntries(Object.keys(obj).map((k) => [k, 0]));
-var ITEMS = { ...CROPS, ...PRODUCTS, ...FISH };
+var ITEMS = { ...CROPS, ...PRODUCTS, ...FISH, ...FINDS };
 var fresh = () => ({
+  xp: 0,
+  stats: {},
+  quest: { story: 0, base: null },
+  dayQuests: { date: "", ids: [], base: {}, claimed: [] },
+  pets: { owned: [], active: null, names: {} },
+  daily: { last: "", count: 0 },
+  worker: { hired: false, paused: false },
+  village: { cuts: [0, 0, 0], gift: false },
+  under: { rock: 0, open: false, used: {}, chests: [], runes: [], vault: false, seen: [], from: "rock" },
   farm: 0,
   sprinklers: [],
   tools: {},
@@ -260,7 +328,7 @@ function load() {
   try {
     const saved = JSON.parse(localStorage.getItem(SAVE_KEY));
     if (!saved) return base;
-    for (const k of ["seeds", "goods", "materials", "settings", "player", "saplings"]) saved[k] = { ...base[k], ...saved[k] };
+    for (const k of ["seeds", "goods", "materials", "settings", "player", "saplings", "daily", "worker", "village", "under", "quest", "dayQuests", "pets"]) saved[k] = { ...base[k], ...saved[k] };
     const merged = { ...base, ...saved };
     merged.plots = PLOTS.map((_, i) => merged.plots[i] || null);
     return merged;
@@ -306,12 +374,14 @@ function buyAnimal(type) {
   save();
   return true;
 }
-function sell(k, all) {
+function sell(k, all, bonus = 1) {
   const n = all ? state.goods[k] : Math.min(1, state.goods[k]);
   if (!n) return 0;
   state.goods[k] -= n;
-  const earned = n * sellPrice(k);
+  const earned = Math.round(n * sellPrice(k) * bonus);
   state.coins += earned;
+  count("earned", earned);
+  addXp(Math.ceil(earned / 20));
   save();
   return earned;
 }
@@ -323,12 +393,13 @@ function cropStatus(i, now = Date.now()) {
   const progress = Math.min(1, (now - p.wateredAt) / grow);
   return { stage: progress >= 1 ? "ready" : "growing", crop: p.crop, progress, left: Math.ceil((grow - (now - p.wateredAt)) / 1e3) };
 }
-function plant(i, k) {
+function plant(i, k, byPlayer = true) {
   if (state.plots[i] || state.seeds[k] < 1) return false;
   if (!plotOwned(i)) return false;
   state.seeds[k]--;
   state.plots[i] = { crop: k, wateredAt: sprinkled(i) ? Date.now() : 0 };
   if (state.tools.richSoil) state.plots[i].rich = true;
+  if (byPlayer) count("plant");
   save();
   return true;
 }
@@ -339,11 +410,13 @@ function water(i) {
   save();
   return true;
 }
-function harvest(i) {
+function harvest(i, xp = XP.harvest) {
   const s = cropStatus(i);
   if (s.stage !== "ready") return null;
   state.goods[s.crop]++;
   state.plots[i] = null;
+  addXp(xp);
+  if (xp) count("harvest");
   save();
   return s.crop;
 }
@@ -356,6 +429,8 @@ function collect(i) {
   const a = state.animals[i], product = ANIMALS[a.type].product;
   state.goods[product]++;
   a.last = Date.now();
+  addXp(XP.collect);
+  count("collect");
   save();
   return product;
 }
@@ -446,6 +521,8 @@ function chop(index) {
     return { done: false, left: def.hits - t.hits };
   }
   state.materials.wood += def.wood;
+  addXp(XP.chop);
+  count("chop");
   if (t.planted) state.trees.splice(index, 1);
   else {
     t.hits = 0;
@@ -461,10 +538,10 @@ function buySapling(k) {
   return true;
 }
 var plantedCount = () => state.trees.filter((t) => t.planted).length;
-function plantTree(kind, x, z) {
-  if (state.saplings[kind] < 1 || plantedCount() >= MAX_PLANTED) return false;
-  state.saplings[kind]--;
-  state.trees.push({ kind, x, z, at: Date.now(), planted: true });
+function plantTree(kind2, x, z) {
+  if (state.saplings[kind2] < 1 || plantedCount() >= MAX_PLANTED) return false;
+  state.saplings[kind2]--;
+  state.trees.push({ kind: kind2, x, z, at: Date.now(), planted: true });
   save();
   return true;
 }
@@ -481,11 +558,11 @@ function growFish(pond2, now = Date.now()) {
   for (const f of pond2.fish) f.age = Math.min(FISH[f.kind].grow, f.age + fed);
   pond2.updated = now;
 }
-function stockFish(n, kind) {
+function stockFish(n, kind2) {
   const pond2 = state.ponds[n];
   growFish(pond2);
-  if (pond2.fish.length >= POND.capacity || !spend(FISH[kind].cost)) return false;
-  pond2.fish.push({ kind, age: 0 });
+  if (pond2.fish.length >= POND.capacity || !spend(FISH[kind2].cost)) return false;
+  pond2.fish.push({ kind: kind2, age: 0 });
   save();
   return true;
 }
@@ -502,6 +579,8 @@ function harvestPond(n) {
   growFish(pond2);
   const ready = pond2.fish.filter((f) => f.age >= FISH[f.kind].grow);
   ready.forEach((f) => state.goods[f.kind]++);
+  addXp(ready.length * XP.fish);
+  count("fish", ready.length);
   pond2.fish = pond2.fish.filter((f) => !ready.includes(f));
   save();
   return ready.length;
@@ -520,6 +599,140 @@ function sleep() {
   state.energy = 100;
   save();
 }
+function playerLevel() {
+  let level2 = 1;
+  while (state.xp >= xpForLevel(level2 + 1)) level2++;
+  return level2;
+}
+function addXp(amount) {
+  const before = playerLevel();
+  state.xp += amount;
+  for (let level2 = before + 1; level2 <= playerLevel(); level2++) state.coins += 50 * level2;
+}
+var today = () => (/* @__PURE__ */ new Date()).toLocaleDateString("en-CA");
+var dailyReady = () => state.daily.last < today();
+var dailyAmount = () => DAILY[state.daily.count % DAILY.length];
+function claimDaily() {
+  if (!dailyReady()) return 0;
+  const amount = dailyAmount();
+  state.coins += amount;
+  state.daily = { last: today(), count: state.daily.count + 1 };
+  save();
+  return amount;
+}
+function hireWorker() {
+  if (state.worker.hired || playerLevel() < WORKER.level || !spend(WORKER.price)) return false;
+  state.worker.hired = true;
+  save();
+  return true;
+}
+function workerJob(i) {
+  if (!plotOwned(i)) return null;
+  const stage = cropStatus(i).stage;
+  if (stage === "ready") return "harvest";
+  if (stage === "dry") return "water";
+  if (stage === "empty" && Object.values(state.seeds).some((n) => n > 0)) return "plant";
+  return null;
+}
+function doWork(i) {
+  const job = workerJob(i);
+  if (job === "harvest") harvest(i, 0);
+  if (job === "water") water(i);
+  if (job === "plant") plant(i, Object.keys(state.seeds).sort((a, b) => state.seeds[b] - state.seeds[a])[0], false);
+  return job;
+}
+var gateOpen = () => playerLevel() >= VILLAGE.level && state.village.cuts.every((c) => c >= VILLAGE.bushHits);
+function cutBush(n) {
+  if (playerLevel() < VILLAGE.level || state.village.cuts[n] >= VILLAGE.bushHits) return null;
+  state.village.cuts[n]++;
+  const found = gateOpen();
+  if (found) addXp(XP.village);
+  save();
+  return { gone: state.village.cuts[n] >= VILLAGE.bushHits, found };
+}
+function takeGift() {
+  if (state.village.gift) return false;
+  state.village.gift = true;
+  state.coins += 200;
+  state.seeds.pumpkin += 5;
+  state.materials.wood += 20;
+  save();
+  return true;
+}
+function applyLevelRules() {
+  const notes = [];
+  if (state.worker.hired && playerLevel() < WORKER.level) {
+    state.worker.hired = false;
+    state.coins += WORKER.price;
+    notes.push(`The worker now joins at level ${WORKER.level}. ${WORKER.price} coins returned`);
+  }
+  if (playerLevel() < VILLAGE.level) {
+    state.village.cuts = [0, 0, 0];
+    const p = state.player;
+    if (p.x > VILLAGE.x1 && p.x < VILLAGE.x2 && p.z < VILLAGE.z2 && p.z > VILLAGE.z1) state.player = { x: 0, y: 0, z: 2 };
+  }
+  if (notes.length) save();
+  return notes;
+}
+var nodeReady = (id, now = Date.now()) => now >= (state.under.used[id] || 0);
+function gather(id, find, hits, regrow, xp, needPick) {
+  if (!nodeReady(id) || needPick && !state.tools.pickaxe) return null;
+  const key = "_" + id;
+  state.under.used[key] = (state.under.used[key] || 0) + 1;
+  if (state.under.used[key] < hits) return { done: false, left: hits - state.under.used[key] };
+  delete state.under.used[key];
+  const amount = state.under.vault && needPick ? 2 : 1;
+  state.goods[find] += amount;
+  state.under.used[id] = Date.now() + regrow * 1e3;
+  addXp(xp);
+  if (needPick) count("mine");
+  save();
+  return { done: true, amount };
+}
+function hitRock() {
+  if (state.under.open || !state.tools.pickaxe) return null;
+  state.under.rock++;
+  if (state.under.rock >= 3) {
+    state.under.open = true;
+    addXp(40);
+  }
+  save();
+  return state.under.open;
+}
+function openChest(n, coins) {
+  if (state.under.chests.includes(n)) return false;
+  state.under.chests.push(n);
+  state.coins += coins;
+  addXp(40);
+  save();
+  return true;
+}
+function takeRune(n) {
+  if (state.under.runes.includes(n)) return false;
+  state.under.runes.push(n);
+  addXp(30);
+  save();
+  return true;
+}
+function openVault() {
+  if (state.under.vault || state.under.runes.length < 3) return false;
+  state.under.vault = true;
+  state.coins += 1500;
+  state.goods.idol++;
+  addXp(150);
+  save();
+  return true;
+}
+function discover(name) {
+  if (state.under.seen.includes(name)) return false;
+  state.under.seen.push(name);
+  addXp(25);
+  save();
+  return true;
+}
+function count(stat2, amount = 1) {
+  state.stats[stat2] = (state.stats[stat2] || 0) + amount;
+}
 
 // js/world.js
 import * as THREE2 from "three";
@@ -536,6 +749,11 @@ var glows = /* @__PURE__ */ new Map();
 function glow(color) {
   if (!glows.has(color)) glows.set(color, new THREE.MeshBasicMaterial({ color, fog: false }));
   return glows.get(color);
+}
+var clear = /* @__PURE__ */ new Map();
+function fadeMat(color) {
+  if (!clear.has(color)) clear.set(color, new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.2, depthWrite: false }));
+  return clear.get(color);
 }
 function boxGeo(w, h, d) {
   const key = `${w},${h},${d}`;
@@ -720,11 +938,11 @@ function piece(type, paint2) {
   }
   return g;
 }
-function tree(kind, def) {
+function tree(kind2, def) {
   const g = new THREE.Group(), top = new THREE.Group();
   box(g, 0.5, 2, 0.5, def.trunk, 0, 1, 0);
-  if (kind === "pine") [[2.2, 2.2], [1.6, 3], [1, 3.8], [0.4, 4.4]].forEach(([w, y]) => box(top, w, 0.8, w, def.leaf, 0, y, 0));
-  else if (kind === "oak") {
+  if (kind2 === "pine") [[2.2, 2.2], [1.6, 3], [1, 3.8], [0.4, 4.4]].forEach(([w, y]) => box(top, w, 0.8, w, def.leaf, 0, y, 0));
+  else if (kind2 === "oak") {
     box(top, 2.8, 1.5, 2.8, def.leaf, 0, 2.7, 0);
     box(top, 1.8, 1.1, 1.8, 4636002, 0, 3.9, 0);
   } else {
@@ -753,35 +971,40 @@ function sprinklerModel() {
   g.userData.head = head;
   return g;
 }
+function block(parent, list, w, h, d, color, x, y, z) {
+  const mesh = box(parent, w, h, d, color, x, y, z);
+  list.push({ mesh, color, bounds: [x - w / 2, y - h / 2, z - d / 2, x + w / 2, y + h / 2, z + d / 2] });
+  return mesh;
+}
 
 // js/world.js
 var colliders = [];
 var solid = (x, z, w, d, h = 99) => colliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, h });
-function createWorld(scene5) {
-  scene5.background = new THREE2.Color(9425919);
-  scene5.fog = new THREE2.Fog(9425919, 40, 80);
+function createWorld(scene8) {
+  scene8.background = new THREE2.Color(9425919);
+  scene8.fog = new THREE2.Fog(9425919, 40, 80);
   const ambient = new THREE2.HemisphereLight(16777215, 8367706, 1.9);
-  scene5.add(ambient);
+  scene8.add(ambient);
   const sun = new THREE2.DirectionalLight(16773840, 1.5);
   sun.position.set(10, 20, 8);
-  scene5.add(sun);
-  const flat = (x, z, w, d, color, top) => box(scene5, w, 0.2, d, color, x, top - 0.1, z);
-  flat(0, 0, 84, 84, 6735443, 0);
+  scene8.add(sun);
+  const flat = (x, z, w, d, color, top) => box(scene8, w, 0.2, d, color, x, top - 0.1, z);
+  flat(0, -12, 84, 108, 6735443, 0);
   flat(0, -23.5, 84, 6.4, 15126415, 0.01);
   flat(0, -23.5, 84, 5, 3844336, 0.03);
   flat(0, -23.5, 4, 6.8, 11893315, 0.16);
-  for (const x of [-2, 2]) box(scene5, 0.25, 0.7, 6.8, 8014374, x, 0.5, -23.5);
+  for (const x of [-2, 2]) box(scene8, 0.25, 0.7, 6.8, 8014374, x, 0.5, -23.5);
   solid(-22, -23.5, 40, 5);
   solid(22, -23.5, 40, 5);
   flat(0, 0, 3.4, 82, 13481098, 0.04);
   flat(0, 2.5, 52, 2.6, 13481098, 0.05);
   flat(-13.1, -3.4, 12, 9.4, 10122310, 0.06);
-  const soils3 = PLOTS.map((p) => box(scene5, 2.2, 0.14, 2.2, 9067059, p.x, 0.08, p.z));
+  const soils3 = PLOTS.map((p) => box(scene8, 2.2, 0.14, 2.2, 9067059, p.x, 0.08, p.z));
   flat((PEN.x1 + PEN.x2) / 2, (PEN.z1 + PEN.z2) / 2, PEN.x2 - PEN.x1, PEN.z2 - PEN.z1, 9686876, 0.03);
   const fence = (x1, z1, x2, z2) => {
     const len = Math.hypot(x2 - x1, z2 - z1), alongX = z1 === z2, cx = (x1 + x2) / 2, cz = (z1 + z2) / 2;
-    for (const y of [0.45, 0.9]) box(scene5, alongX ? len : 0.12, 0.14, alongX ? 0.12 : len, 14263658, cx, y, cz);
-    for (let i = 0, n = Math.ceil(len / 2); i <= n; i++) box(scene5, 0.24, 1.15, 0.24, 10118709, x1 + (x2 - x1) * i / n, 0.57, z1 + (z2 - z1) * i / n);
+    for (const y of [0.45, 0.9]) box(scene8, alongX ? len : 0.12, 0.14, alongX ? 0.12 : len, 14263658, cx, y, cz);
+    for (let i = 0, n = Math.ceil(len / 2); i <= n; i++) box(scene8, 0.24, 1.15, 0.24, 10118709, x1 + (x2 - x1) * i / n, 0.57, z1 + (z2 - z1) * i / n);
     solid(cx, cz, alongX ? len : 0.3, alongX ? 0.3 : len, 1.2);
   };
   fence(PEN.x1, PEN.z1, PEN.gate1, PEN.z1);
@@ -789,11 +1012,11 @@ function createWorld(scene5) {
   fence(PEN.x1, PEN.z2, PEN.x2, PEN.z2);
   fence(PEN.x1, PEN.z1, PEN.x1, PEN.z2);
   fence(PEN.x2, PEN.z1, PEN.x2, PEN.z2);
-  box(scene5, 2.4, 1.6, 2, 14242639, -21.5, 0.8, 21.5);
-  box(scene5, 2.8, 0.4, 2.4, 8007210, -21.5, 1.8, 21.5);
+  box(scene8, 2.4, 1.6, 2, 14242639, -21.5, 0.8, 21.5);
+  box(scene8, 2.8, 0.4, 2.4, 8007210, -21.5, 1.8, 21.5);
   solid(-21.5, 21.5, 2.4, 2);
   const lot = new THREE2.Group(), grid2 = new THREE2.Group();
-  scene5.add(lot, grid2);
+  scene8.add(lot, grid2);
   grid2.visible = false;
   function setLand(level2) {
     const cells2 = LAND[level2].cells, size = cells2 * BUILD_AREA.size, cx = BUILD_AREA.x + size / 2, cz = BUILD_AREA.z + size / 2;
@@ -808,7 +1031,7 @@ function createWorld(scene5) {
   }
   const stall = new THREE2.Group();
   stall.position.set(MARKET.x, 0, MARKET.z);
-  scene5.add(stall);
+  scene8.add(stall);
   flat(MARKET.x, MARKET.z + 1, 9, 7, 12174550, 0.06);
   box(stall, 5, 1, 1.1, 11893315, 0, 0.5, 0);
   for (const x of [-2.4, 2.4]) for (const z of [-2, 0.4]) box(stall, 0.25, 3.4, 0.25, 8014374, x, 1.7, z);
@@ -818,10 +1041,10 @@ function createWorld(scene5) {
   keeper.position.set(0, 0, -1.1);
   stall.add(keeper);
   solid(MARKET.x, MARKET.z - 0.6, 5.2, 2.4);
-  decorate(scene5);
+  decorate(scene8);
   return { soils: soils3, grid: grid2, keeper, setLand, lights: { ambient, sun } };
 }
-function instanced(scene5, geo, color, list) {
+function instanced(scene8, geo, color, list) {
   const mesh = new THREE2.InstancedMesh(geo, mat(color), list.length);
   const o = new THREE2.Object3D();
   list.forEach(([x, y, z, s = 1], i) => {
@@ -830,10 +1053,10 @@ function instanced(scene5, geo, color, list) {
     o.updateMatrix();
     mesh.setMatrixAt(i, o.matrix);
   });
-  scene5.add(mesh);
+  scene8.add(mesh);
 }
 var busy;
-function decorate(scene5) {
+function decorate(scene8) {
   let seed2 = 7;
   const rand = () => (seed2 = seed2 * 16807 % 2147483647) / 2147483647;
   busy = (x, z) => Math.abs(x) < 3.5 || Math.abs(z - 2.5) < 3 || z < -19 && z > -28 || x > -35 && x < -4 && z > -17 && z < 27 || x > 3 && x < 37 && z > 3 && z < 37 || x > 4 && x < 19 && z > -17 && z < -3;
@@ -843,11 +1066,11 @@ function decorate(scene5) {
       const x = rand() * 70 - 35, z = rand() * 70 - 35;
       if (!busy(x, z)) list.push([x, 0.15, z]);
     }
-    instanced(scene5, boxGeo(0.24, 0.3, 0.24), color, list);
+    instanced(scene8, boxGeo(0.24, 0.3, 0.24), color, list);
   }
   for (let i = 0; i < 12; i++) {
     const x = -44 + i * 8;
-    box(scene5, 9, 5 + i % 3 * 2, 5, i % 2 ? 5614921 : 4890178, x, 2, -43);
+    box(scene8, 9, 5 + i % 3 * 2, 5, i % 2 ? 5614921 : 4890178, x, 2, -68);
   }
 }
 function wildTrees() {
@@ -948,6 +1171,7 @@ function initControls(canvas2, onAction, onInteract) {
       if (e.detail === 0) fn();
     });
   addEventListener("keydown", (e) => {
+    if (e.target.tagName === "INPUT") return;
     keys.add(e.code);
     if (e.repeat) return;
     if (e.code === "Space") {
@@ -980,12 +1204,12 @@ var scene;
 var ghost = null;
 var ghostType = "";
 var cells = () => LAND[state.land].cells;
-var join = (kind, i, j, level2) => `${kind}:${i},${j}${level2 ? "@" + level2 : ""}`;
+var join = (kind2, i, j, level2) => `${kind2}:${i},${j}${level2 ? "@" + level2 : ""}`;
 function parseKey(key) {
   const [head, level2 = 0] = key.split("@");
-  const [kind, pos] = head.split(":");
+  const [kind2, pos] = head.split(":");
   const [i, j] = pos.split(",").map(Number);
-  return { kind, i, j, level: Number(level2) };
+  return { kind: kind2, i, j, level: Number(level2) };
 }
 var sides = (i, j) => [["h", i, j], ["v", i + 1, j], ["h", i, j + 1], ["v", i, j]];
 function cellKey(type, i, j, rot2, level2) {
@@ -994,10 +1218,10 @@ function cellKey(type, i, j, rot2, level2) {
   return join(...sides(i, j)[rot2], level2);
 }
 function transform(key, rot2) {
-  const { kind, i, j, level: level2 } = parseKey(key);
+  const { kind: kind2, i, j, level: level2 } = parseKey(key);
   const x = BUILD_AREA.x + i * BUILD_AREA.size, z = BUILD_AREA.z + j * BUILD_AREA.size, half = BUILD_AREA.size / 2, y = level2 * LEVEL_HEIGHT;
-  if (kind === "h") return { x: x + half, y, z, ry: 0 };
-  if (kind === "v") return { x, y, z: z + half, ry: Math.PI / 2 };
+  if (kind2 === "h") return { x: x + half, y, z, ry: 0 };
+  if (kind2 === "v") return { x, y, z: z + half, ry: Math.PI / 2 };
   return { x: x + half, y, z: z + half, ry: -rot2 * Math.PI / 2 };
 }
 function spawn(key, data) {
@@ -1014,7 +1238,7 @@ function spawn(key, data) {
 function rebuildColliders() {
   buildColliders.length = 0;
   for (const [key, { type, rot: rot2 }] of Object.entries(state.build)) {
-    const t = transform(key, 0), { kind } = parseKey(key), alongX = kind === "h";
+    const t = transform(key, 0), { kind: kind2 } = parseKey(key), alongX = kind2 === "h";
     const rect = (x, z, w, d, height) => buildColliders.push({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, y0: t.y, h: t.y + height });
     const add = (w, d, height, off = 0) => rect(t.x + (alongX ? off : 0), t.z + (alongX ? 0 : -off), alongX ? w : d, alongX ? d : w, height);
     if (["wall", "woodwall", "glasswall", "window"].includes(type)) add(2, 0.2, LEVEL_HEIGHT);
@@ -1152,7 +1376,7 @@ function boundsOf(m) {
   return [p.x - 0.8, p.y, p.z - 0.8, p.x + 0.8, p.y + height, p.z + 0.8];
 }
 function crosses(a, b, box2) {
-  let near = 0, far = 1;
+  let near2 = 0, far = 1;
   const from = [a.x, a.y, a.z], to = [b.x, b.y, b.z];
   for (let n = 0; n < 3; n++) {
     const d = to[n] - from[n];
@@ -1162,9 +1386,9 @@ function crosses(a, b, box2) {
     }
     let t1 = (box2[n] - from[n]) / d, t2 = (box2[n + 3] - from[n]) / d;
     if (t1 > t2) [t1, t2] = [t2, t1];
-    near = Math.max(near, t1);
+    near2 = Math.max(near2, t1);
     far = Math.min(far, t2);
-    if (near > far) return false;
+    if (near2 > far) return false;
   }
   return true;
 }
@@ -1218,11 +1442,11 @@ var RADIUS = 0.35;
 var GRAVITY = 24;
 var JUMP = 9;
 var inside = (c, x, z) => x > c.x1 - RADIUS && x < c.x2 + RADIUS && z > c.z1 - RADIUS && z < c.z2 + RADIUS;
-function createPlayer(scene5, start) {
+function createPlayer(scene8, start) {
   const mesh = character(2390504, 3124821);
   mesh.position.set(start.x, start.y || 0, start.z);
-  scene5.add(mesh);
-  const shadow = box(scene5, 0.7, 0.02, 0.7, 4028980, start.x, 0.19, start.z);
+  scene8.add(mesh);
+  const shadow = box(scene8, 0.7, 0.02, 0.7, 4028980, start.x, 0.19, start.z);
   let vy = 0, phase = 0, grounded = true;
   function update(dt, ...extra) {
     const p = mesh.position, v = moveVector();
@@ -1234,9 +1458,10 @@ function createPlayer(scene5, start) {
       const s = Math.sin(input.yaw), c = Math.cos(input.yaw);
       const dx = (v.x * c + v.y * s) / power, dz = (-v.x * s + v.y * c) / power;
       const blocked = (x, z) => [colliders, ...extra].some((list) => list.some((o) => p.y < o.h - 0.25 && p.y + 1.9 > (o.y0 || 0) && inside(o, x, z) && !inside(o, p.x, p.z)));
-      const nx = Math.max(-40, Math.min(40, p.x + dx * speed * dt));
+      const under = p.x > 200;
+      const nx = Math.max(under ? 270 : -40, Math.min(under ? 330 : 40, p.x + dx * speed * dt));
       if (!blocked(nx, p.z)) p.x = nx;
-      const nz = Math.max(-40, Math.min(40, p.z + dz * speed * dt));
+      const nz = Math.max(-64, Math.min(40, p.z + dz * speed * dt));
       if (!blocked(p.x, nz)) p.z = nz;
       const turn = Math.atan2(dx, dz) - mesh.rotation.y;
       mesh.rotation.y += Math.atan2(Math.sin(turn), Math.cos(turn)) * Math.min(1, dt * 14);
@@ -1358,6 +1583,82 @@ function updateFarm(dt, time, soilColors2) {
 }
 var animalPosition = (i) => herd[i]?.mesh.position;
 
+// js/quests.js
+var stat = (k) => state.stats[k] || 0;
+var flags = { village: () => gateOpen() ? 1 : 0, runes: () => state.under.runes.length, vault: () => state.under.vault ? 1 : 0 };
+function storyQuest() {
+  const quest = STORY[state.quest.story];
+  if (!quest) return null;
+  state.quest.base ??= quest.stat ? stat(quest.stat) : 0;
+  const have = quest.flag ? flags[quest.flag]() : stat(quest.stat) - state.quest.base;
+  return { ...quest, have: Math.min(quest.goal, have), done: have >= quest.goal };
+}
+function claimStory() {
+  const quest = storyQuest();
+  if (!quest?.done) return null;
+  state.coins += quest.coins;
+  addXp(quest.xp);
+  state.quest = { story: state.quest.story + 1, base: null };
+  storyQuest();
+  save();
+  return quest;
+}
+function possible(id) {
+  if (id === "collect") return state.animals.length > 0;
+  if (id === "fish") return state.ponds.some((p) => p.fish.length);
+  if (id === "mine") return Boolean(state.tools.pickaxe) && state.under.seen.length > 0;
+  return true;
+}
+function dayQuests() {
+  const date = today();
+  if (state.dayQuests.date !== date) {
+    const pool = Object.keys(DAILY_QUESTS).filter(possible);
+    const start = Math.floor(Date.parse(date) / 864e5);
+    const ids = [0, 1, 2].map((n) => pool[(start + n) % pool.length]);
+    state.dayQuests = { date, ids, base: Object.fromEntries(ids.map((id) => [id, stat(id)])), claimed: [] };
+    save();
+  }
+  return state.dayQuests.ids.map((id) => {
+    const quest = DAILY_QUESTS[id], have = stat(id) - state.dayQuests.base[id];
+    return { id, ...quest, ...DAILY_QUEST_REWARD, have: Math.min(quest.goal, have), done: have >= quest.goal, claimed: state.dayQuests.claimed.includes(id) };
+  });
+}
+function claimDayQuest(id) {
+  const quest = dayQuests().find((q) => q.id === id);
+  if (!quest?.done || quest.claimed) return null;
+  state.dayQuests.claimed.push(id);
+  state.coins += quest.coins;
+  addXp(quest.xp);
+  save();
+  return quest;
+}
+var questReady = () => Boolean(storyQuest()?.done) || dayQuests().some((q) => q.done && !q.claimed);
+var petName = (kind2) => state.pets.names[kind2] || PETS[kind2].name;
+function buyPet(kind2) {
+  if (playerLevel() < PET_LEVEL || state.pets.owned.includes(kind2) || state.coins < PETS[kind2].price) return false;
+  state.coins -= PETS[kind2].price;
+  state.pets.owned.push(kind2);
+  state.pets.active = kind2;
+  save();
+  return true;
+}
+function choosePet(kind2) {
+  state.pets.active = state.pets.active === kind2 ? null : kind2;
+  save();
+}
+function renamePet(kind2, name) {
+  state.pets.names[kind2] = name.replace(/[<>&"]/g, "").trim().slice(0, 14);
+  save();
+}
+function applyPetRule() {
+  if (playerLevel() >= PET_LEVEL || !state.pets.owned.length) return [];
+  for (const kind2 of state.pets.owned) state.coins += PETS[kind2].price;
+  state.pets.owned = [];
+  state.pets.active = null;
+  save();
+  return [`Pets now come at level ${PET_LEVEL}. Your coins are returned`];
+}
+
 // js/ui.js
 var $2 = (id) => document.getElementById(id);
 var ctx;
@@ -1434,7 +1735,7 @@ var views = {
     t.detail,
     state.tools[k] ? "<b>Owned</b>" : btn("tool", k, `Buy ${t.price}`, state.coins < t.price)
   )).join("") + row(2390504, "Sprinkler", `Stand on a plot and tap Interact. ${SPRINKLER.price} coins + ${SPRINKLER.wood} wood. Waters the plots around it`, `<b>${state.sprinklers.length} in use</b>`),
-  trees: () => `<p>Buy a sapling, face open grass, then tap Plant. You have ${state.materials.wood} wood.</p>` + Object.entries(TREES).map(([k, t]) => row(
+  trees: () => `<p>Buy a sapling, then tap Plant. It goes on the nearest free grass. You have ${state.materials.wood} wood.</p>` + Object.entries(TREES).map(([k, t]) => row(
     t.leaf,
     t.name,
     `Grows in ${fishTime(t.grow)} \xB7 gives ${t.wood} wood \xB7 you have ${state.saplings[k]}`,
@@ -1443,7 +1744,7 @@ var views = {
   fish: () => row(
     3844336,
     "Fish pond",
-    `${POND.price} coins + ${POND.wood} wood \xB7 ${state.ponds.length}/${POND.max} built. Face open grass first`,
+    `${POND.price} coins + ${POND.wood} wood \xB7 ${state.ponds.length}/${POND.max} built. It is dug on the nearest free grass`,
     btn("dig", "", "Dig here", state.ponds.length >= POND.max || state.coins < POND.price || state.materials.wood < POND.wood)
   ) + Object.values(FISH).map((f) => row(f.color, f.name, `${f.cost} coins \xB7 grows in ${fishTime(f.grow)} of feeding \xB7 sells for ${f.sell}`, "")).join("") + "<p>Stand beside your pond and tap Pond to add fish, feed and harvest.</p>",
   pond: () => {
@@ -1459,22 +1760,62 @@ var views = {
       btn("feed", "", `Feed ${POND.feedPrice}`, fed > 1 || !pond2.fish.length || state.coins < POND.feedPrice) + btn("catch", "", `Harvest ${ready}`, !ready)
     ) + pond2.fish.map((f) => row(FISH[f.kind].color, FISH[f.kind].name, f.age >= FISH[f.kind].grow ? "Ready to harvest" : `${fishTime(FISH[f.kind].grow - f.age)} of feeding left`, "")).join("") + Object.entries(FISH).map(([k, f]) => row(f.color, `Add ${f.name}`, `Sells for ${f.sell}`, btn("stock", k, `Buy ${f.cost}`, state.coins < f.cost || pond2.fish.length >= POND.capacity))).join("") + row(10135480, "Fill in this pond", "Only when empty. Returns half the cost", btn("unpond", "", "Remove", pond2.fish.length > 0));
   },
+  daily: () => {
+    const ready = dailyReady(), next = state.daily.count % DAILY.length;
+    return row(
+      16763196,
+      ready ? `Today's gift: ${dailyAmount()} coins` : "Collected. Come back tomorrow",
+      "Missing a day does not set you back",
+      btn("claim", "", "Collect", !ready)
+    ) + DAILY.map((coins, n) => row(n < next ? 3124821 : n === next ? 16763196 : 12965614, `Gift ${n + 1}`, n < next ? "Collected" : n === next ? "Next" : "", `<b>${coins}</b>`)).join("");
+  },
+  workers: () => state.worker.hired ? row(3124890, `${WORKER.name}, farm worker`, state.worker.paused ? "Resting" : "Harvests, waters, and plants your seeds", btn("rest", "", state.worker.paused ? "Back to work" : "Rest")) : row(
+    3124890,
+    `${WORKER.name}, farm worker`,
+    `Harvests, waters, and plants your seeds. Needs level ${WORKER.level}; you are level ${playerLevel()}. Works while the game is open`,
+    btn("hire", "", `Hire ${WORKER.price}`, playerLevel() < WORKER.level || state.coins < WORKER.price)
+  ),
+  village: () => row(
+    14250030,
+    VILLAGE.name,
+    state.village.gift ? "Good to see you again. I pay more than the town does" : "A visitor! Please, take this for your farm",
+    state.village.gift ? "" : btn("gift", "", "Take gift")
+  ) + `<p>${VILLAGE.name} buys at ${Math.round((VILLAGE.bonus - 1) * 100)}% above market price.</p>` + (Object.keys(state.goods).filter((k) => state.goods[k]).map((k) => row(
+    goodColor(k),
+    itemName(k),
+    `${Math.round(sellPrice(k) * VILLAGE.bonus)} coins each \xB7 you have ${state.goods[k]}`,
+    btn("vsell1", k, "Sell 1") + btn("vsellAll", k, "All")
+  )).join("") || "<p>You have nothing to sell yet.</p>"),
+  quests: () => {
+    const quest = storyQuest();
+    const line = (color, q, button) => row(color, q.text, `${q.have}/${q.goal} \xB7 reward ${q.coins} coins, ${q.xp} XP`, button);
+    return "<p><b>Story</b></p>" + (quest ? line(16763196, quest, btn("story", "", "Claim", !quest.done)) : "<p>Every story quest is complete.</p>") + "<p><b>Today</b></p>" + dayQuests().map((q) => line(2390504, q, q.claimed ? "<b>Done</b>" : btn("dayq", q.id, "Claim", !q.done))).join("");
+  },
+  pets: () => `<p>A pet follows you everywhere and digs up a few coins every ${PET_FIND_SECONDS / 60} minutes of play.</p>` + (playerLevel() < PET_LEVEL ? `<p><b>Pets come at level ${PET_LEVEL}. You are level ${playerLevel()}.</b></p>` : "") + Object.entries(PETS).map(([k, p]) => {
+    const owned = state.pets.owned.includes(k);
+    return row(
+      { dog: 13208139, cat: 15899192, rabbit: 14278376 }[k],
+      owned ? petName(k) : p.name,
+      owned ? state.pets.active === k ? "With you" : "Waiting at home" : "For sale",
+      owned ? btn("pet", k, state.pets.active === k ? "Send home" : "Call") : btn("buypet", k, `Buy ${p.price}`, state.coins < p.price || playerLevel() < PET_LEVEL)
+    ) + (owned ? `<div class="row"><input id="name-${k}" data-name="${k}" maxlength="14" value="${petName(k)}" aria-label="Pet name">${btn("rename", k, "Save name")}</div>` : "");
+  }).join(""),
   sell: () => {
-    const near = ctx.nearMarket();
-    return (near ? "" : "<p>Walk to the shopkeeper at the red and white stall to sell.</p>") + row(16763196, "Sell everything", "All crops, products and fish", btn("sellEverything", "", "Sell all", !near || !Object.values(state.goods).some((n) => n))) + Object.keys(state.goods).map((k) => row(
+    const near2 = ctx.nearMarket();
+    return (near2 ? "" : "<p>Walk to the shopkeeper at the red and white stall to sell.</p>") + row(16763196, "Sell everything", "All crops, products and fish", btn("sellEverything", "", "Sell all", !near2 || !Object.values(state.goods).some((n) => n))) + Object.keys(state.goods).map((k) => row(
       goodColor(k),
       itemName(k),
       `${sellPrice(k)} coins each \xB7 you have ${state.goods[k]}`,
-      btn("sell1", k, "Sell 1", !near || !state.goods[k]) + btn("sellAll", k, "All", !near || !state.goods[k])
+      btn("sell1", k, "Sell 1", !near2 || !state.goods[k]) + btn("sellAll", k, "All", !near2 || !state.goods[k])
     )).join("");
   },
   bag: () => {
     const list = (title, entries) => `<p><b>${title}</b></p>` + (entries.filter((e) => e[2] > 0).map(([color, name, n]) => row(color, name, "", `<b>\xD7 ${n}</b>`)).join("") || "<p>Nothing yet.</p>");
     return list("Harvest and products", Object.entries(state.goods).map(([k, n]) => [goodColor(k), itemName(k), n])) + list("Seeds", Object.entries(state.seeds).map(([k, n]) => [CROPS[k].color, `${CROPS[k].name} seed`, n])) + list("Building materials", Object.entries(state.materials).map(([k, n]) => [MATERIALS[k].color, MATERIALS[k].name, n]));
   },
-  settings: () => row(2390504, "Sound", "Game beeps", btn("sound", "", state.settings.sound ? "On" : "Off")) + row(3124821, "Graphics", "Use Low if the game stutters", btn("quality", "", state.settings.low ? "Low" : "Normal")) + row(16230794, "Day length", "Real minutes for one game day", btn("day", "", `${state.dayMinutes} min`)) + row(9329625, "Fullscreen", "Not available in every app", btn("full", "", "Toggle", !document.documentElement.requestFullscreen)) + row(16763196, "How to play", "Left stick moves (push far to run). Drag the screen to turn the camera. Green button farms and collects. Yellow button talks and checks.", "") + row(14963787, "Reset game", confirmReset ? "This erases all progress. Tap again to confirm." : "Start over with 500 coins", btn("reset", "", confirmReset ? "Yes, erase" : "Reset"))
+  settings: () => row(2390504, "Sound", "Game beeps", btn("sound", "", state.settings.sound ? "On" : "Off")) + row(3124821, "Graphics", "Use Low if the game stutters", btn("quality", "", state.settings.low ? "Low" : "Normal")) + row(1911364, "Quest message", "The line at the top of the screen", btn("goal", "", state.settings.noGoal ? "Off" : "On")) + row(16230794, "Day length", "Real minutes for one game day", btn("day", "", `${state.dayMinutes} min`)) + row(9329625, "Fullscreen", "Not available in every app", btn("full", "", "Toggle", !document.documentElement.requestFullscreen)) + row(16763196, "How to play", "Left stick moves (push far to run). Drag the screen to turn the camera. Green button farms and collects. Yellow button talks and checks.", "") + row(10135480, "Game version", "Version 9", "") + row(14963787, "Reset game", confirmReset ? "This erases all progress. Tap again to confirm." : "Start over with 500 coins", btn("reset", "", confirmReset ? "Yes, erase" : "Reset"))
 };
-var TABS = { shop: [["seeds", "Seeds"], ["animals", "Animals"], ["materials", "Materials"], ["farm", "Farm"], ["trees", "Trees"], ["fish", "Fish"], ["land", "House land"], ["sell", "Sell"]], bag: [["bag", "Bag"]], settings: [["settings", "Settings"]], pond: [["pond", "Fish pond"]] };
+var TABS = { shop: [["seeds", "Seeds"], ["animals", "Animals"], ["materials", "Materials"], ["farm", "Farm"], ["trees", "Trees"], ["fish", "Fish"], ["workers", "Workers"], ["pets", "Pets"], ["land", "House land"], ["sell", "Sell"]], bag: [["bag", "Bag"]], settings: [["settings", "Settings"]], pond: [["pond", "Fish pond"]], daily: [["daily", "Daily gift"]], village: [["village", "Hidden village"]], quests: [["quests", "Quests"]] };
 var group = "shop";
 function render() {
   $2("tabs").innerHTML = TABS[group].map(([k, n]) => `<button data-tab="${k}" class="${k === current ? "on" : ""}">${n}</button>`).join("");
@@ -1527,8 +1868,8 @@ function act(action2, key) {
   if (action2 === "stock" && stockFish(n, key)) toast(`${FISH[key].name} added. Feed the pond`);
   if (action2 === "feed" && feedPond(n)) toast("Fish fed");
   if (action2 === "catch") {
-    const count = harvestPond(n);
-    if (count) toast(`+${count} fish in your bag`);
+    const count2 = harvestPond(n);
+    if (count2) toast(`+${count2} fish in your bag`);
   }
   if (action2 === "unpond" && removePond(n)) {
     close();
@@ -1538,6 +1879,38 @@ function act(action2, key) {
   if (["stock", "catch"].includes(action2)) ctx.refreshNature();
   if (action2 === "day") {
     state.dayMinutes = DAY_OPTIONS[(DAY_OPTIONS.indexOf(state.dayMinutes) + 1) % DAY_OPTIONS.length];
+    save();
+  }
+  if (action2 === "claim") {
+    const coins = claimDaily();
+    if (coins) toast(`Daily gift +${coins} coins`);
+  }
+  if (action2 === "hire" && hireWorker()) toast(`${WORKER.name} is heading to your farm`);
+  if (action2 === "rest") {
+    state.worker.paused = !state.worker.paused;
+    save();
+  }
+  if (action2 === "gift" && takeGift()) toast("+200 coins, 5 pumpkin seeds, 20 wood");
+  if (action2 === "vsell1" || action2 === "vsellAll") {
+    const earned = sell(key, action2 === "vsellAll", VILLAGE.bonus);
+    if (earned) toast(`Sold ${itemName(key)} +${earned} coins`);
+  }
+  if (action2 === "story") {
+    const q = claimStory();
+    if (q) toast(`Quest done! +${q.coins} coins, +${q.xp} XP`);
+  }
+  if (action2 === "dayq") {
+    const q = claimDayQuest(key);
+    if (q) toast(`+${q.coins} coins, +${q.xp} XP`);
+  }
+  if (action2 === "buypet" && buyPet(key)) toast(`${PETS[key].name} is yours`);
+  if (action2 === "pet") choosePet(key);
+  if (action2 === "rename") {
+    renamePet(key, $2(`name-${key}`).value);
+    toast(`Name saved: ${petName(key)}`);
+  }
+  if (action2 === "goal") {
+    state.settings.noGoal = !state.settings.noGoal;
     save();
   }
   if (action2 === "sell1" || action2 === "sellAll") {
@@ -1588,8 +1961,599 @@ function updateCoins() {
   if (coinShown !== state.coins) $2("coinText").textContent = coinShown = state.coins;
 }
 
-// js/daynight.js
+// js/village.js
 import * as THREE5 from "three";
+var NEIGHBOURS = [
+  { name: "Mary", shirt: 14241674, pants: 6962554, size: 0.72, spots: [[9, -45], [15, -45], [12, -49]], line: "These pumpkins like a sprinkler. So do I, in the dry season." },
+  { name: "Tom", shirt: 4030425, pants: 3816004, size: 0.72, spots: [[17, -52], [23, -52], [24, -47]], line: "Cold air comes up from our well. Ever looked down it?" },
+  { name: "Lucy", shirt: 16763196, pants: 3124821, size: 0.5, spots: [[25, -45], [28, -48], [23, -46], [28, -44]], line: "I saw three lights under the ground! Nobody believes me." }
+];
+var neighbours = [];
+var revealed = false;
+var scene3;
+var villager;
+var worker = null;
+var pause = 0;
+var target = -1;
+var bushSize = 0;
+var clock = 0;
+var bushes = [];
+var staticColliders = [];
+var walls = [];
+var inside2 = new THREE5.Group();
+var villageColliders = [];
+var collider = (x1, x2, z1, z2) => ({ x1, x2, z1, z2, h: 99 });
+var bushCentre = (n) => VILLAGE.gate1 + bushSize * (n + 0.5);
+var spots = [[13, -51], [22, -50], [25, -56], [16, -55], [19, -47]];
+function initVillage(s) {
+  scene3 = s;
+  bushSize = (VILLAGE.gate2 - VILLAGE.gate1) / VILLAGE.bushes;
+  const cx = (VILLAGE.x1 + VILLAGE.x2) / 2, cz = (VILLAGE.z1 + VILLAGE.z2) / 2;
+  scene3.add(inside2);
+  box(inside2, VILLAGE.x2 - VILLAGE.x1, 0.1, VILLAGE.z2 - VILLAGE.z1, 10276698, cx, 0.02, cz);
+  const thicket = (from, to) => {
+    for (let x = from, i = 0; x < to - 0.1; i++) {
+      const w = Math.min(4, to - x), h = 4.6 + i % 3 * 1.1;
+      block(scene3, walls, w + 0.2, h, 2.6, i % 2 ? 5614921 : 4890178, x + w / 2, h / 2, VILLAGE.z2);
+      x += w;
+    }
+    staticColliders.push(collider(from, to, VILLAGE.z2 - 1.3, VILLAGE.z2 + 1.3));
+  };
+  thicket(-42, VILLAGE.gate1);
+  thicket(VILLAGE.gate2, 42);
+  for (let x = VILLAGE.x1; x < VILLAGE.x2; x += 3.25) block(scene3, walls, 3.4, 5.6, 2, 2914874, x + 1.6, 2.8, VILLAGE.z1);
+  staticColliders.push(collider(VILLAGE.x1, VILLAGE.x2, VILLAGE.z1 - 1, VILLAGE.z1 + 1));
+  for (const x of [VILLAGE.x1, VILLAGE.x2]) {
+    for (let z = VILLAGE.z1 + 2, i = 0; z < VILLAGE.z2 - 2; z += 3, i++) block(scene3, walls, 1.8, 4.4 + i % 2, 3.2, 2914874, x, 2.3, z);
+    staticColliders.push(collider(x - 0.9, x + 0.9, VILLAGE.z1, VILLAGE.z2));
+  }
+  [[2.5, -29], [5.5, -31.5], [9, -34], [12.5, -36], [15.5, -38.5], [17.6, -40]].forEach(([x, z]) => box(scene3, 0.8, 0.08, 0.8, 10135480, x, 0.05, z));
+  for (let n = 0; n < VILLAGE.bushes; n++) {
+    const g = new THREE5.Group();
+    g.position.set(bushCentre(n), 0, VILLAGE.z2);
+    box(g, bushSize, 3.6, 2.4, 4168506, 0, 1.8, 0);
+    box(g, bushSize * 0.75, 1, 2, 5683271, 0, 4, 0);
+    for (const [x, y] of [[0.4, 1], [-0.35, 1.9], [0.15, 2.7]]) box(g, 0.2, 0.2, 0.2, 15022389, x, y, 1.24);
+    scene3.add(g);
+    bushes.push(g);
+  }
+  const hut = (x, z, wall, roof) => {
+    box(inside2, 3.4, 2.4, 3, wall, x, 1.2, z);
+    box(inside2, 4, 0.5, 3.6, roof, x, 2.65, z);
+    box(inside2, 2.8, 0.5, 2.4, roof, x, 3.15, z);
+    box(inside2, 0.9, 1.7, 0.1, 5913122, x, 0.85, z + 1.52);
+    const pane = box(inside2, 0.6, 0.6, 0.1, 16773494, x + 1.1, 1.4, z + 1.52);
+    pane.material = glow(16773494);
+    staticColliders.push(collider(x - 1.7, x + 1.7, z - 1.5, z + 1.5));
+  };
+  hut(10.5, -57, 15254666, 11883055);
+  hut(20, -58.5, 16049089, 9071151);
+  hut(28, -53, 14263658, 11883055);
+  box(inside2, 1.6, 0.9, 1.6, 10135480, 19, 0.45, -52);
+  box(inside2, 1.1, 0.06, 1.1, 3844336, 19, 0.92, -52);
+  for (const x of [18.3, 19.7]) box(inside2, 0.15, 1.6, 0.15, 8014374, x, 1.6, -52);
+  box(inside2, 2, 0.2, 1, 11883055, 19, 2.45, -52);
+  staticColliders.push(collider(18.2, 19.8, -52.8, -51.2));
+  for (let r = 0; r < 3; r++) {
+    box(inside2, 7, 0.1, 0.9, 9067059, 12, 0.1, -46 - r * 1.6);
+    for (let i = 0; i < 6; i++) box(inside2, 0.4, 0.5, 0.4, r === 1 ? 16747546 : 5025616, 9.5 + i, 0.35, -46 - r * 1.6);
+  }
+  villager = makeWalker(14250030, 5916212, 16, -50);
+  box(villager.mesh, 1.2, 0.12, 1.2, 15255146, 0, 2.86, 0);
+  box(villager.mesh, 0.7, 0.35, 0.7, 15255146, 0, 3.05, 0);
+  inside2.add(villager.mesh);
+  for (const person of NEIGHBOURS) {
+    const walker = makeWalker(person.shirt, person.pants, ...person.spots[0]);
+    walker.mesh.scale.set(person.size, person.size, person.size);
+    inside2.add(walker.mesh);
+    neighbours.push({ ...person, walker });
+  }
+}
+function makeWalker(shirt, pants, x, z) {
+  const mesh = character(shirt, pants);
+  mesh.position.set(x, 0, z);
+  scene3.add(mesh);
+  return { mesh, goal: null, wait: 1, phase: 0 };
+}
+function walk(w, x, z, dt, speed) {
+  const p = w.mesh.position, dx = x - p.x, dz = z - p.z, d = Math.hypot(dx, dz);
+  const [l1, l2] = w.mesh.userData.legs, [a1, a2] = w.mesh.userData.arms;
+  if (d < 0.3) {
+    l1.rotation.x = l2.rotation.x = a1.rotation.x = a2.rotation.x = 0;
+    return true;
+  }
+  p.x += dx / d * speed * dt;
+  p.z += dz / d * speed * dt;
+  w.mesh.rotation.y = Math.atan2(dx, dz);
+  w.phase += dt * speed * 2.4;
+  const swing = Math.sin(w.phase) * 0.6;
+  l1.rotation.x = swing;
+  l2.rotation.x = -swing;
+  a1.rotation.x = -swing;
+  a2.rotation.x = swing;
+  return false;
+}
+var nearVillager = (pos) => revealed && Math.hypot(pos.x - villager.mesh.position.x, pos.z - villager.mesh.position.z) < 2.8;
+var nearBush = (pos) => state.village.cuts.findIndex((c, n) => c < VILLAGE.bushHits && Math.abs(pos.z - VILLAGE.z2) < 2.6 && Math.abs(pos.x - bushCentre(n)) < bushSize / 2 + 0.35);
+var bushPosition = (n) => ({ x: bushCentre(n), z: VILLAGE.z2 });
+function fadeWalls(list, pos, eye) {
+  const points = [0.6, 1.4].map((up) => ({ x: pos.x, y: pos.y + up, z: pos.z }));
+  for (const w of list) w.mesh.material = points.some((p) => crosses(eye, p, w.bounds)) ? fadeMat(w.color) : mat(w.color);
+}
+function updateVillage(dt, pos, eye) {
+  clock += dt;
+  revealed = gateOpen() || pos.x > VILLAGE.x1 && pos.x < VILLAGE.x2 && pos.z > VILLAGE.z1 && pos.z < VILLAGE.z2;
+  inside2.visible = revealed;
+  fadeWalls(walls, pos, eye);
+  villageColliders.length = 0;
+  villageColliders.push(...staticColliders);
+  bushes.forEach((g, n) => {
+    const cut = state.village.cuts[n];
+    g.visible = cut < VILLAGE.bushHits;
+    g.scale.set(1, 1 - cut * 0.3, 1);
+    if (g.visible) villageColliders.push(collider(bushCentre(n) - bushSize / 2, bushCentre(n) + bushSize / 2, VILLAGE.z2 - 1.25, VILLAGE.z2 + 1.25));
+  });
+  if (nearVillager(pos)) {
+    const p = villager.mesh.position;
+    walk(villager, p.x, p.z, dt, 0);
+    villager.mesh.rotation.y = Math.atan2(pos.x - p.x, pos.z - p.z);
+  } else {
+    villager.goal ||= spots[Math.floor(Math.random() * spots.length)];
+    if (villager.wait > 0) {
+      villager.wait -= dt;
+      villager.mesh.userData.arms[1].rotation.x = -0.6 - Math.abs(Math.sin(clock * 4)) * 0.7;
+    } else if (walk(villager, villager.goal[0], villager.goal[1], dt, 1.6)) {
+      villager.goal = null;
+      villager.wait = 2 + Math.random() * 3;
+    }
+  }
+  for (const n of neighbours) updateNeighbour(n, dt, pos);
+  updateWorker(dt);
+}
+function updateNeighbour({ walker, spots: spots2 }, dt, pos) {
+  const p = walker.mesh.position;
+  if (Math.hypot(pos.x - p.x, pos.z - p.z) < 2.4) {
+    walk(walker, p.x, p.z, dt, 0);
+    walker.mesh.rotation.y = Math.atan2(pos.x - p.x, pos.z - p.z);
+  } else if (walker.wait > 0) walker.wait -= dt;
+  else {
+    walker.goal ||= spots2[Math.floor(Math.random() * spots2.length)];
+    if (walk(walker, walker.goal[0], walker.goal[1], dt, 1.4)) {
+      walker.goal = null;
+      walker.wait = 1.5 + Math.random() * 3;
+    }
+  }
+}
+function neighbourAt(pos) {
+  if (!revealed) return null;
+  const n = neighbours.find(({ walker }) => Math.hypot(pos.x - walker.mesh.position.x, pos.z - walker.mesh.position.z) < 2.2);
+  return n ? { info: `${n.name}: tap Talk`, button: "interact", label: "Talk", run: () => `${n.name}: ${n.line}` } : null;
+}
+function updateWorker(dt) {
+  if (!state.worker.hired) {
+    if (worker) {
+      scene3.remove(worker.mesh);
+      worker = null;
+    }
+    return;
+  }
+  if (!worker) {
+    worker = makeWalker(3124890, 3359068, -6, -3);
+    box(worker.mesh, 1, 0.25, 1, 16763196, 0, 2.9, 0);
+    target = -1;
+    pause = 0;
+  }
+  if (state.worker.paused) {
+    walk(worker, -6, -3, dt, 3);
+    return;
+  }
+  if (pause > 0) {
+    pause -= dt;
+    worker.mesh.userData.arms[1].rotation.x = -1.2 * Math.abs(Math.sin(clock * 7));
+    return;
+  }
+  if (target < 0 || !workerJob(target)) {
+    const p = worker.mesh.position;
+    target = -1;
+    let best = Infinity;
+    PLOTS.forEach((q, i) => {
+      const d = Math.hypot(q.x - p.x, q.z - p.z);
+      if (d < best && workerJob(i)) {
+        best = d;
+        target = i;
+      }
+    });
+    if (target < 0) {
+      walk(worker, -6, -3, dt, 3);
+      return;
+    }
+  }
+  if (walk(worker, PLOTS[target].x, PLOTS[target].z + 0.9, dt, 3)) {
+    doWork(target);
+    target = -1;
+    pause = 0.9;
+  }
+}
+
+// js/under.js
+import * as THREE6 from "three";
+var underColliders = [];
+var walls2 = [];
+var nodes = [];
+var chests = [];
+var runes = [];
+var slimes = [];
+var bats = [];
+var solids = [];
+var scene4;
+var world;
+var rock;
+var hole;
+var vaultDoor;
+var clock2 = 0;
+var isUnder = (pos) => pos.x > 200;
+var solid2 = (x, z, w, d) => ({ x1: x - w / 2, x2: x + w / 2, z1: z - d / 2, z2: z + d / 2, h: 99 });
+var WALLS = [
+  [0, -30, 62, 2],
+  [0, 30, 62, 2],
+  [-30, 0, 2, 60],
+  [30, 0, 2, 60],
+  [-18.5, 14, 17, 2],
+  [-4.5, 14, 3, 2],
+  [4.5, 14, 3, 2],
+  [18.5, 14, 17, 2],
+  // entry cavern
+  [-10, 22, 2, 16],
+  [10, 22, 2, 16],
+  [-10, -14, 2, 32],
+  [-10, 11, 2, 6],
+  // west gap at z 2..8
+  [10, -16, 2, 28],
+  [10, 9, 2, 10],
+  // east gap at z -2..4
+  [-6, -8, 8, 2],
+  [6, -8, 8, 2],
+  // north gap into the crystal tunnels
+  [-4, -18, 2, 10],
+  [4, -15, 2, 12],
+  [0, -23, 10, 2],
+  [15, -18, 8, 2],
+  [27, -18, 6, 2],
+  [18, -24, 2, 12]
+  // vault
+];
+var AREAS = [
+  { name: "Mushroom forest", test: (x, z) => x < -11 && z < 14 },
+  { name: "Crystal tunnels", test: (x, z) => Math.abs(x) < 9 && z < -9 },
+  { name: "Old ruins", test: (x, z) => x > 11 && z < 14 }
+];
+var NODES = [
+  ["stone", -5, 4, 2, 40],
+  ["stone", 6, 9, 2, 40],
+  ["copper", -7, -3, 3, 90],
+  ["copper", 7, -4, 3, 90],
+  ["copper", 22, 24, 3, 90],
+  ["silver", -7, -13, 4, 150],
+  ["silver", 7, -26, 4, 150],
+  ["crystal", 0, -27, 6, 300],
+  ["crystal", -7, -27, 6, 300],
+  ["gold", 26, 8, 5, 240],
+  ["gold", 14, -13, 5, 240],
+  ["silver", -22, 24, 4, 150],
+  ["glowcap", -15, 9, 1, 60],
+  ["glowcap", -20, 2, 1, 60],
+  ["glowcap", -25, 10, 1, 60],
+  ["glowcap", -18, -9, 1, 60],
+  ["glowcap", -26, -15, 1, 60],
+  ["moonflower", -22, -22, 1, 200],
+  ["moonflower", -14, -26, 1, 200]
+];
+var CHESTS = [[-26, -26, 250], [7, -20, 400], [26, -8, 600]];
+var RUNES = [[-27, -5], [0, -20.5], [25, 11]];
+var RUNE_COLORS = [7208880, 8254463, 16751184];
+function initUnder(s) {
+  scene4 = s;
+  world = new THREE6.Group();
+  world.position.set(UNDER.x, 0, UNDER.z);
+  scene4.add(world);
+  box(world, 62, 0.2, 62, 8024742, 0, -0.1, 0);
+  WALLS.forEach(([x, z, w, d], i) => {
+    block(world, walls2, w, 3, d, i % 2 ? 11773657 : 10852300, x, 1.5, z);
+    block(world, walls2, w + 0.04, 0.22, d + 0.04, 15854079, x, 3.11, z);
+    for (const part of walls2.slice(-2)) part.bounds = [UNDER.x + x - w / 2, 0, UNDER.z + z - d / 2, UNDER.x + x + w / 2, 3.22, UNDER.z + z + d / 2];
+    solids.push(solid2(UNDER.x + x, UNDER.z + z, w, d));
+  });
+  const shine = (parent, w, h, d, color, x, y, z) => {
+    const m = box(parent, w, h, d, color, x, y, z);
+    m.material = glow(color);
+    return m;
+  };
+  for (const x of [-0.5, 0.5]) box(world, 0.15, 4, 0.15, 9067059, x, 2, 28.4);
+  for (let y = 0.4; y < 4; y += 0.5) box(world, 1, 0.1, 0.12, 9067059, 0, y, 28.4);
+  shine(world, 1.6, 0.08, 1.6, 16773494, 0, 0.06, 27.6);
+  box(world, 1.6, 2, 0.3, 9276067, 5, 1, 17);
+  for (let i = 0; i < 3; i++) shine(world, 0.25, 0.25, 0.05, RUNE_COLORS[i], 4.6 + i * 0.4, 1.4, 17.18);
+  solids.push(solid2(UNDER.x + 5, UNDER.z + 17, 1.6, 0.5));
+  [[-15, 4, 14963787], [-23, 6, 10120191], [-19, -4, 3525081], [-27, 3, 16747202], [-14, -15, 10120191], [-23, -13, 14963787], [-18, -19, 3525081], [-27, -21, 16747202], [-13, -3, 3525081]].forEach(([x, z, color], i) => {
+    const h = 2.4 + i % 3 * 0.7;
+    box(world, 0.6, h, 0.6, 15260872, x, h / 2, z);
+    shine(world, 2.4, 0.5, 2.4, color, x, h + 0.25, z);
+    box(world, 1.4, 0.4, 1.4, color, x, h + 0.7, z);
+    solids.push(solid2(UNDER.x + x, UNDER.z + z, 0.6, 0.6));
+  });
+  [[-8.5, -11], [8.5, -12], [-8.5, -22], [8.5, -28], [-2, -13], [2, -25.5], [-8.5, -28.5], [2.5, -10]].forEach(([x, z], i) => {
+    const color = i % 2 ? 8254463 : 13350655;
+    shine(world, 0.35, 1.4, 0.35, color, x, 0.7, z);
+    shine(world, 0.25, 0.8, 0.25, color, x + 0.4, 0.4, z + 0.2);
+  });
+  [[15, 8], [21, 8], [15, -2], [21, -2], [15, -10], [21, -10]].forEach(([x, z], i) => {
+    const h = 1.2 + i % 3;
+    box(world, 1.2, h, 1.2, 12433059, x, h / 2, z);
+    box(world, 1.5, 0.3, 1.5, 14077882, x, h + 0.15, z);
+    solids.push(solid2(UNDER.x + x, UNDER.z + z, 1.2, 1.2));
+  });
+  box(world, 2.4, 0.8, 2.4, 10262184, 18, 0.4, 3);
+  box(world, 1, 2, 0.8, 12433059, 18, 1.8, 3);
+  box(world, 0.8, 0.8, 0.8, 12433059, 18, 3.2, 3);
+  solids.push(solid2(UNDER.x + 18, UNDER.z + 3, 2.4, 2.4));
+  NODES.forEach(([find, x, z, hits, regrow], n) => {
+    const g = new THREE6.Group(), color = FINDS[find].color;
+    g.position.set(x, 0, z);
+    const plant2 = hits === 1;
+    if (plant2) {
+      box(g, 0.14, 0.5, 0.14, 5214058, 0, 0.25, 0);
+      shine(g, find === "moonflower" ? 0.6 : 0.5, 0.25, find === "moonflower" ? 0.6 : 0.5, color, 0, 0.62, 0);
+      shine(g, 0.25, 0.2, 0.25, color, 0.35, 0.3, 0.2);
+    } else {
+      box(g, 1.2, 0.9, 1.1, 7301252, 0, 0.45, 0);
+      for (const [a, b, c] of [[-0.3, 0.95, 0.1], [0.3, 0.8, 0.45], [0.55, 0.5, -0.2], [-0.5, 0.4, 0.5]]) shine(g, 0.3, 0.3, 0.3, color, a, b, c);
+    }
+    world.add(g);
+    nodes.push({ id: "n" + n, find, hits, regrow, plant: plant2, mesh: g, x: UNDER.x + x, z: UNDER.z + z });
+  });
+  CHESTS.forEach(([x, z, coins], n) => {
+    box(world, 1.1, 0.6, 0.8, 9067059, x, 0.3, z);
+    const lid = box(world, 1.16, 0.3, 0.86, 11893315, x, 0.75, z);
+    shine(world, 0.2, 0.25, 0.05, 16765503, x, 0.5, z + 0.43);
+    chests.push({ n, coins, lid, x: UNDER.x + x, z: UNDER.z + z });
+    solids.push(solid2(UNDER.x + x, UNDER.z + z, 1.1, 0.8));
+  });
+  RUNES.forEach(([x, z], n) => {
+    box(world, 0.8, 0.5, 0.8, 9276067, x, 0.25, z);
+    runes.push({ n, x: UNDER.x + x, z: UNDER.z + z, mesh: shine(world, 0.45, 0.6, 0.45, RUNE_COLORS[n], x, 0.9, z) });
+  });
+  vaultDoor = box(world, 4.2, 3.2, 1.2, 8088122, 21.5, 1.6, -18);
+  for (let i = 0; i < 3; i++) shine(vaultDoor, 0.4, 0.4, 0.1, RUNE_COLORS[i], -1 + i, 0.2, 0.62);
+  box(world, 1.2, 1, 1.2, 10262184, 24, 0.5, -26);
+  shine(world, 0.7, 1.1, 0.5, 16757504, 24, 1.55, -26);
+  for (const [x, z] of [[-17, 7], [-21, -17], [7, -12], [16, 5]]) {
+    const g = new THREE6.Group();
+    shine(g, 0.9, 0.6, 0.9, 9240422, 0, 0.3, 0);
+    for (const s2 of [-0.2, 0.2]) box(g, 0.14, 0.16, 0.05, 1323034, s2, 0.38, 0.46);
+    world.add(g);
+    slimes.push({ id: "s" + slimes.length, mesh: g, home: [x, z] });
+  }
+  for (let i = 0; i < 5; i++) {
+    const g = new THREE6.Group();
+    box(g, 0.25, 0.2, 0.3, 2366515);
+    const wings = [-0.3, 0.3].map((x) => box(g, 0.45, 0.04, 0.24, 3878226, x, 0, 0));
+    world.add(g);
+    bats.push({ mesh: g, wings, i });
+  }
+  for (let i = 0; i < 6; i++) {
+    const a = i / 6 * Math.PI * 2;
+    box(scene4, 0.6, 1 + i % 3 * 0.4, 0.6, 9278369, ENTRANCE.x + Math.cos(a) * 3.2, 0.5, ENTRANCE.z + Math.sin(a) * 3.2);
+  }
+  rock = new THREE6.Group();
+  rock.position.set(ENTRANCE.x, 0, ENTRANCE.z);
+  box(rock, 2.4, 1.5, 2.2, 7830924, 0, 0.75, 0);
+  box(rock, 1.5, 0.6, 1.4, 8817819, 0.2, 1.8, 0);
+  box(rock, 0.1, 1.2, 0.05, 2237742, -0.2, 0.8, 1.12);
+  box(rock, 0.6, 0.1, 0.05, 2237742, 0.05, 1, 1.12);
+  scene4.add(rock);
+  hole = new THREE6.Group();
+  hole.position.set(ENTRANCE.x, 0, ENTRANCE.z);
+  box(hole, 2, 0.1, 2, 723484, 0, 0.08, 0);
+  for (const s2 of [-1.15, 1.15]) {
+    box(hole, 0.35, 0.4, 2.6, 7830924, s2, 0.2, 0);
+    box(hole, 2, 0.4, 0.35, 7830924, 0, 0.2, s2);
+  }
+  scene4.add(hole);
+}
+var near = (pos, x, z, r = 1.9) => Math.hypot(pos.x - x, pos.z - z) < r;
+function spotAt(pos, surface) {
+  const u = state.under;
+  if (!isUnder(pos)) {
+    if (near(pos, ENTRANCE.x, ENTRANCE.z, 2.8)) {
+      if (!u.open) return {
+        info: state.tools.pickaxe ? "A cracked boulder. Break it" : "A cracked boulder. A pickaxe could break it",
+        button: "action",
+        label: "Break",
+        run() {
+          const open2 = hitRock();
+          if (open2 === null) return "You need a pickaxe";
+          return open2 ? "There is a way down!" : "The crack grows. Hit again";
+        }
+      };
+      return { info: "A dark hole goes down", button: "interact", label: "Climb down", run: () => enter("rock") };
+    }
+    if (gateOpen() && near(pos, WELL.x, WELL.z, 2.4))
+      return { info: "The old well has a ladder inside", button: "interact", label: "Climb down", run: () => enter("well") };
+    return null;
+  }
+  if (near(pos, UNDER.x, UNDER.z + 27.6, 2))
+    return { info: "The ladder back to the surface", button: "interact", label: "Climb up", run: () => ({ text: "Fresh air again", go: u.from === "well" ? { x: WELL.x, z: WELL.z + 2.2 } : { x: ENTRANCE.x + 2.4, z: ENTRANCE.z } }) };
+  if (near(pos, UNDER.x + 5, UNDER.z + 17, 2))
+    return { info: '"Three lights sleep below: among the tall caps, past the shining stone, beside fallen kings."', button: "interact", label: "Read", run: () => `Runes found: ${u.runes.length} of 3` };
+  const rune = runes.find((r) => !u.runes.includes(r.n) && near(pos, r.x, r.z));
+  if (rune) return { info: "A glowing rune stone", button: "interact", label: "Take", run() {
+    takeRune(rune.n);
+    return `Rune ${state.under.runes.length} of 3`;
+  } };
+  const chest = chests.find((c) => !u.chests.includes(c.n) && near(pos, c.x, c.z));
+  if (chest) return { info: "A forgotten chest", button: "interact", label: "Open", run() {
+    openChest(chest.n, chest.coins);
+    return `Treasure! +${chest.coins} coins`;
+  } };
+  if (!u.vault && near(pos, UNDER.x + 21.5, UNDER.z - 18, 3))
+    return {
+      info: u.runes.length < 3 ? `A sealed door with three empty marks (${u.runes.length}/3)` : "The runes are glowing",
+      button: "interact",
+      label: "Open",
+      run: () => openVault() ? "The vault opens! Golden idol, 1500 coins, and ore now doubles" : "It will not move yet"
+    };
+  const node = nodes.find((n) => nodeReady(n.id) && near(pos, n.x, n.z));
+  if (node) {
+    const name = FINDS[node.find].name;
+    return {
+      info: node.plant ? name : state.tools.pickaxe ? `${name} rock` : `${name} rock. You need a pickaxe`,
+      button: "action",
+      label: node.plant ? "Pick" : "Mine",
+      swing: !node.plant && state.tools.pickaxe,
+      x: node.x,
+      z: node.z,
+      run() {
+        const result = gather(node.id, node.find, node.hits, node.regrow, node.plant ? 6 : 8, !node.plant);
+        if (!result) return "You need a pickaxe (Shop, Farm tab)";
+        return result.done ? `+${result.amount} ${name}` : `${result.left} more hits`;
+      }
+    };
+  }
+  const slime = slimes.find((s) => nodeReady(s.id) && near(pos, UNDER.x + s.mesh.position.x, UNDER.z + s.mesh.position.z));
+  if (slime) return { info: "A friendly cave slime", button: "action", label: "Collect", run() {
+    gather(slime.id, "gel", 1, 90, 8, false);
+    return "+1 Slime gel";
+  } };
+  return null;
+}
+function enter(from) {
+  state.under.from = from;
+  return { text: discover("Underground") ? "You found the underground world" : "Down you go", go: { x: UNDER.x, z: UNDER.z + 25 } };
+}
+function updateUnder(dt, pos, eye) {
+  clock2 += dt;
+  rock.visible = !state.under.open;
+  hole.visible = state.under.open;
+  underColliders.length = 0;
+  if (!state.under.open) underColliders.push(solid2(ENTRANCE.x, ENTRANCE.z, 2.4, 2.2));
+  world.visible = isUnder(pos);
+  if (!world.visible) return null;
+  underColliders.push(...solids);
+  if (!state.under.vault) underColliders.push(solid2(UNDER.x + 21.5, UNDER.z - 18, 4.2, 1.2));
+  vaultDoor.visible = !state.under.vault;
+  fadeWalls(walls2, pos, eye);
+  for (const n of nodes) {
+    n.mesh.visible = nodeReady(n.id);
+    if (n.mesh.visible && !n.plant) underColliders.push(solid2(n.x, n.z, 1.1, 1));
+  }
+  for (const c of chests) c.lid.position.y = state.under.chests.includes(c.n) ? 1.15 : 0.75;
+  for (const r of runes) {
+    r.mesh.visible = !state.under.runes.includes(r.n);
+    r.mesh.rotation.y = clock2;
+    r.mesh.position.y = 0.95 + Math.sin(clock2 * 2 + r.n) * 0.12;
+  }
+  slimes.forEach(({ mesh, home, id }, i) => {
+    mesh.visible = nodeReady(id);
+    const a = clock2 * 0.35 + i * 2;
+    mesh.position.set(home[0] + Math.cos(a) * 2, Math.abs(Math.sin(clock2 * 3 + i)) * 0.35, home[1] + Math.sin(a) * 2);
+    mesh.rotation.y = -a;
+  });
+  bats.forEach(({ mesh, wings, i }) => {
+    const a = clock2 * (0.5 + i * 0.08) + i * 1.3;
+    mesh.position.set(Math.cos(a) * (6 + i * 3), 4 + Math.sin(clock2 * 2 + i) * 0.4, Math.sin(a) * (6 + i * 3));
+    wings[0].rotation.z = Math.sin(clock2 * 14 + i) * 0.6;
+    wings[1].rotation.z = -wings[0].rotation.z;
+  });
+  const area = AREAS.find((a) => a.test(pos.x - UNDER.x, pos.z - UNDER.z));
+  return area && discover(area.name) ? area.name : null;
+}
+
+// js/pet.js
+import * as THREE7 from "three";
+var scene5;
+var pet = null;
+var kind = null;
+var clock3 = 0;
+var search = 0;
+var joy = 0;
+function initPet(s) {
+  scene5 = s;
+}
+function model(type) {
+  const g = new THREE7.Group(), tail = new THREE7.Group(), legs = [];
+  const coat = { dog: 13208139, cat: 15899192, rabbit: 16053492 }[type];
+  const dark = { dog: 7226662, cat: 13201180, rabbit: 16757697 }[type];
+  box(g, 0.42, 0.36, 0.7, coat, 0, 0.42, 0);
+  box(g, 0.42, 0.4, 0.38, coat, 0, 0.72, 0.42);
+  for (const x of [-0.11, 0.11]) box(g, 0.07, 0.08, 0.03, 1447452, x, 0.78, 0.62);
+  box(g, 0.1, 0.07, 0.05, type === "rabbit" ? 16748456 : 2824722, 0, 0.68, 0.63);
+  for (const x of [-0.17, 0.17]) {
+    if (type === "rabbit") box(g, 0.1, 0.46, 0.08, dark, x * 0.7, 1.13, 0.36);
+    else if (type === "cat") box(g, 0.12, 0.18, 0.1, dark, x, 0.99, 0.42);
+    else box(g, 0.1, 0.3, 0.18, dark, x * 1.45, 0.74, 0.4);
+  }
+  for (const x of [-0.13, 0.13]) for (const z of [-0.24, 0.24]) legs.push(box(g, 0.11, 0.25, 0.11, coat, x, 0.13, z));
+  tail.position.set(0, 0.55, -0.36);
+  if (type === "rabbit") box(tail, 0.18, 0.18, 0.14, 16777215, 0, 0, -0.04);
+  else box(tail, 0.1, type === "cat" ? 0.55 : 0.36, 0.1, dark, 0, type === "cat" ? 0.25 : 0.16, -0.05);
+  g.add(tail);
+  const heart = box(g, 0.22, 0.22, 0.22, 16731517, 0, 1.6, 0.2);
+  g.userData = { tail, legs, heart };
+  return g;
+}
+var nearPet = (pos) => Boolean(pet) && Math.hypot(pos.x - pet.position.x, pos.z - pet.position.z) < 2.2;
+function cuddle() {
+  joy = 2;
+}
+function updatePet(dt, player2) {
+  clock3 += dt;
+  if (kind !== state.pets.active) {
+    if (pet) scene5.remove(pet);
+    kind = state.pets.active;
+    pet = kind ? model(kind) : null;
+    if (pet) {
+      pet.position.set(player2.position.x - 1.2, player2.position.y, player2.position.z + 0.8);
+      scene5.add(pet);
+    }
+  }
+  if (!pet) return 0;
+  const p = player2.position, q = pet.position;
+  const a = player2.rotation.y + Math.PI * 0.58;
+  const goal = { x: p.x + Math.sin(a) * 1.7, z: p.z + Math.cos(a) * 1.7 };
+  let dx = goal.x - q.x, dz = goal.z - q.z, d = Math.hypot(dx, dz);
+  if (d > 12) {
+    q.set(goal.x, p.y, goal.z);
+    d = 0;
+  }
+  const moving = d > 0.35;
+  if (moving) {
+    const step = Math.min(d, Math.min(9, 2 + d * 2.5) * dt);
+    q.x += dx / d * step;
+    q.z += dz / d * step;
+    pet.rotation.y = Math.atan2(dx, dz);
+  } else pet.rotation.y = Math.atan2(p.x - q.x, p.z - q.z);
+  const hop = moving ? Math.abs(Math.sin(clock3 * (kind === "rabbit" ? 9 : 13))) * (kind === "rabbit" ? 0.4 : 0.1) : joy > 0 ? Math.abs(Math.sin(clock3 * 10)) * 0.35 : 0;
+  q.y = groundAt(q.x, q.z, p.y) + hop;
+  const { tail, legs, heart } = pet.userData;
+  legs.forEach((leg, i) => {
+    leg.rotation.x = moving ? Math.sin(clock3 * 14 + (i % 3 ? Math.PI : 0)) * 0.6 : 0;
+  });
+  tail.rotation.z = Math.sin(clock3 * (joy > 0 ? 18 : 5)) * 0.5;
+  joy = Math.max(0, joy - dt);
+  heart.visible = joy > 0;
+  heart.rotation.y = clock3 * 3;
+  search += dt;
+  if (search < PET_FIND_SECONDS) return 0;
+  search = 0;
+  const coins = 10 + Math.floor(Math.random() * 21);
+  state.coins += coins;
+  joy = 2;
+  save();
+  return coins;
+}
+
+// js/daynight.js
+import * as THREE8 from "three";
 var KEYS = [
   [0, 858685, 10467071, 1, 9414911, 0.35],
   [5, 858685, 10467071, 1, 9414911, 0.35],
@@ -1602,9 +2566,9 @@ var KEYS = [
   [24, 858685, 10467071, 1, 9414911, 0.35]
 ];
 var mix = (a, b, t) => [16, 8, 0].reduce((out, shift) => out | Math.round((a >> shift & 255) * (1 - t) + (b >> shift & 255) * t) << shift, 0);
-function createSky(scene5, lights) {
-  const stars = new THREE5.InstancedMesh(boxGeo(0.22, 0.22, 0.22), glow(16777215), 120);
-  const dot = new THREE5.Object3D();
+function createSky(scene8, lights) {
+  const stars = new THREE8.InstancedMesh(boxGeo(0.22, 0.22, 0.22), glow(16777215), 120);
+  const dot = new THREE8.Object3D();
   for (let i = 0; i < 120; i++) {
     const around = i * 2.399, up = 0.02 + i * 37 % 100 / 100 * 0.4, r = 62;
     dot.position.set(Math.cos(around) * Math.cos(up) * r, Math.sin(up) * r - 1, Math.sin(around) * Math.cos(up) * r);
@@ -1614,8 +2578,8 @@ function createSky(scene5, lights) {
     stars.setMatrixAt(i, dot.matrix);
   }
   stars.frustumCulled = false;
-  scene5.add(stars);
-  return function update(dt, pos) {
+  scene8.add(stars);
+  return function update(dt, pos, under) {
     state.clock += dt * 1440 / (state.dayMinutes * 60);
     if (state.clock >= 1440) {
       state.clock -= 1440;
@@ -1624,14 +2588,23 @@ function createSky(scene5, lights) {
     const hour = state.clock / 60;
     const n = KEYS.findIndex((k) => k[0] > hour), a = KEYS[n - 1], b = KEYS[n], t = (hour - a[0]) / (b[0] - a[0]);
     const sky = mix(a[1], b[1], t);
-    scene5.background.setHex(sky);
-    scene5.fog.color.setHex(sky);
+    scene8.background.setHex(sky);
+    scene8.fog.color.setHex(sky);
     lights.ambient.color.setHex(mix(a[2], b[2], t));
     lights.ambient.intensity = a[3] + (b[3] - a[3]) * t;
     lights.sun.color.setHex(mix(a[4], b[4], t));
     lights.sun.intensity = a[5] + (b[5] - a[5]) * t;
     stars.visible = hour >= 19.5 || hour < 5.5;
     stars.position.set(pos.x, 0, pos.z);
+    if (under) {
+      scene8.background.setHex(2828114);
+      scene8.fog.color.setHex(2828114);
+      lights.ambient.color.setHex(15790079);
+      lights.ambient.intensity = 2.5;
+      lights.sun.color.setHex(16777215);
+      lights.sun.intensity = 1.5;
+      stars.visible = false;
+    }
   };
 }
 function clockText() {
@@ -1641,13 +2614,13 @@ function clockText() {
 }
 
 // js/nature.js
-import * as THREE6 from "three";
-var scene3;
+import * as THREE9 from "three";
+var scene6;
 var soils2;
 var shownFarm = -1;
 var shownSprinklers = "";
 var timer = 0;
-var clock = 0;
+var clock4 = 0;
 var trees = /* @__PURE__ */ new Map();
 var ponds = /* @__PURE__ */ new Map();
 var fields = [];
@@ -1655,11 +2628,11 @@ var locks = [];
 var sprinklers = [];
 var natureColliders = [];
 function initNature(s, soilMeshes) {
-  scene3 = s;
+  scene6 = s;
   soils2 = soilMeshes;
   state.trees ||= wildTrees();
-  trees.forEach((m) => scene3.remove(m));
-  ponds.forEach((p) => scene3.remove(p.group));
+  trees.forEach((m) => scene6.remove(m));
+  ponds.forEach((p) => scene6.remove(p.group));
   trees.clear();
   ponds.clear();
   shownFarm = -1;
@@ -1670,14 +2643,14 @@ function initNature(s, soilMeshes) {
     const xs = section.plots.map((p) => p.x), zs = section.plots.map((p) => p.z);
     const x1 = Math.min(...xs) - 1.3, x2 = Math.max(...xs) + 1.3, z1 = Math.min(...zs) - 1.3, z2 = Math.max(...zs) + 1.3;
     section.bounds = { x1, x2, z1, z2 };
-    fields.push(box(scene3, x2 - x1, 0.1, z2 - z1, 8231530, (x1 + x2) / 2, 0.01, (z1 + z2) / 2));
-    for (const p of section.plots) soils2.push(box(scene3, 2.2, 0.14, 2.2, 7306588, p.x, 0.05, p.z));
-    const lock = new THREE6.Group();
+    fields.push(box(scene6, x2 - x1, 0.1, z2 - z1, 8231530, (x1 + x2) / 2, 0.01, (z1 + z2) / 2));
+    for (const p of section.plots) soils2.push(box(scene6, 2.2, 0.14, 2.2, 7306588, p.x, 0.05, p.z));
+    const lock = new THREE9.Group();
     lock.position.set((x1 + x2) / 2, 0, (z1 + z2) / 2);
     box(lock, 0.9, 0.7, 0.4, 16763196, 0, 0.7, 0);
     for (const x of [-0.25, 0.25]) box(lock, 0.14, 0.5, 0.14, 9214896, x, 1.25, 0);
     box(lock, 0.64, 0.14, 0.14, 9214896, 0, 1.5, 0);
-    scene3.add(lock);
+    scene6.add(lock);
     locks.push(lock);
   }
 }
@@ -1708,7 +2681,7 @@ function nearestTree(pos) {
   });
   return best;
 }
-var nearestPond = (pos) => state.ponds.findIndex((p) => Math.hypot(pos.x - p.x, pos.z - p.z) < 3.4);
+var nearestPond = (pos) => state.ponds.findIndex((p) => Math.hypot(pos.x - p.x, pos.z - p.z) < 4);
 function spotProblem(spot2, radius) {
   if (!openGround(spot2.x, spot2.z, radius)) return "Face some open grass (try east of the market)";
   if (state.trees.some((t) => Math.hypot(t.x - spot2.x, t.z - spot2.z) < radius + 1.4)) return "Too close to a tree";
@@ -1723,17 +2696,17 @@ function refreshNature() {
   timer = 0;
 }
 function updateNature(dt, pos) {
-  clock += dt;
+  clock4 += dt;
   timer -= dt;
   if (shownFarm !== state.farm) drawFarm();
   const key = state.sprinklers.join();
   if (key !== shownSprinklers) {
     shownSprinklers = key;
-    sprinklers.splice(0).forEach((m) => scene3.remove(m));
+    sprinklers.splice(0).forEach((m) => scene6.remove(m));
     for (const i of state.sprinklers) {
       const m = sprinklerModel();
       m.position.set(PLOTS[i].x + 1.15, 0.1, PLOTS[i].z + 1.15);
-      scene3.add(m);
+      scene6.add(m);
       sprinklers.push(m);
     }
   }
@@ -1744,7 +2717,7 @@ function updateNature(dt, pos) {
     const alive = new Set(state.trees);
     trees.forEach((m, t) => {
       if (!alive.has(t)) {
-        scene3.remove(m);
+        scene6.remove(m);
         trees.delete(t);
       }
     });
@@ -1754,7 +2727,7 @@ function updateNature(dt, pos) {
         m = tree(t.kind, TREES[t.kind]);
         m.position.set(t.x, 0, t.z);
         trees.set(t, m);
-        scene3.add(m);
+        scene6.add(m);
       }
       const { stage, progress } = treeStatus(t);
       const stump = stage === "stump";
@@ -1767,7 +2740,7 @@ function updateNature(dt, pos) {
     const current2 = new Set(state.ponds);
     ponds.forEach((v, p) => {
       if (!current2.has(p)) {
-        scene3.remove(v.group);
+        scene6.remove(v.group);
         ponds.delete(p);
       }
     });
@@ -1777,7 +2750,7 @@ function updateNature(dt, pos) {
         v = { group: pond(), fish: [] };
         v.group.position.set(p.x, 0, p.z);
         v.marker = box(v.group, 0.34, 0.34, 0.34, 16763196, 0, 1.8, 0);
-        scene3.add(v.group);
+        scene6.add(v.group);
         ponds.set(p, v);
       }
       growFish(p);
@@ -1785,7 +2758,7 @@ function updateNature(dt, pos) {
       p.fish.forEach((f, n) => {
         if (v.fish[n]?.kind !== f.kind) {
           if (v.fish[n]) v.group.remove(v.fish[n].mesh);
-          const mesh = new THREE6.Group();
+          const mesh = new THREE9.Group();
           box(mesh, 0.22, 0.14, 0.6, FISH[f.kind].color);
           box(mesh, 0.06, 0.14, 0.2, FISH[f.kind].color, 0, 0, -0.38);
           v.group.add(mesh);
@@ -1801,12 +2774,12 @@ function updateNature(dt, pos) {
   trees.forEach((m) => {
     if (!m.userData.shake) return;
     m.userData.shake = Math.max(0, m.userData.shake - dt);
-    m.rotation.z = Math.sin(clock * 45) * m.userData.shake * 0.25;
+    m.rotation.z = Math.sin(clock4 * 45) * m.userData.shake * 0.25;
   });
   ponds.forEach((v, p) => {
     const speed = p.fedUntil > Date.now() ? 1.2 : 0.35;
     v.fish.forEach(({ mesh }, n) => {
-      const a = clock * speed + n * 1.05, r = 0.7 + n % 3 * 0.35;
+      const a = clock4 * speed + n * 1.05, r = 0.7 + n % 3 * 0.35;
       mesh.position.set(Math.cos(a) * r, 0.22, Math.sin(a) * r);
       mesh.rotation.y = -a;
     });
@@ -1819,28 +2792,38 @@ var $3 = (id) => document.getElementById(id);
 var canvas = $3("game");
 var renderer;
 try {
-  renderer = new THREE7.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
+  renderer = new THREE10.WebGLRenderer({ canvas, antialias: false, powerPreference: "high-performance" });
 } catch (error) {
   $3("loading").textContent = "This browser cannot show 3D graphics. Try the latest Chrome.";
   window.blockWorldReady = true;
   throw error;
 }
-var scene4 = new THREE7.Scene();
-var camera = new THREE7.PerspectiveCamera(55, 1, 0.5, 100);
-var world = createWorld(scene4);
-var player = createPlayer(scene4, state.player);
+var scene7 = new THREE10.Scene();
+var camera = new THREE10.PerspectiveCamera(55, 1, 0.5, 100);
+var levelNotes = [...applyLevelRules(), ...applyPetRule()];
+var world2 = createWorld(scene7);
+var player = createPlayer(scene7, state.player);
 var soilColors = [mat(11039039), mat(6175266)];
-initFarm(scene4, world.soils);
-initNature(scene4, world.soils);
-var updateSky = createSky(scene4, world.lights);
-loadBuildings(scene4);
-world.setLand(state.land);
+initFarm(scene7, world2.soils);
+initNature(scene7, world2.soils);
+var updateSky = createSky(scene7, world2.lights);
+initVillage(scene7);
+initUnder(scene7);
+initPet(scene7);
+var clearEntrance = () => {
+  state.trees = state.trees.filter((t) => t.planted || Math.hypot(t.x - ENTRANCE.x, t.z - ENTRANCE.z) > 4.5);
+};
+clearEntrance();
+loadBuildings(scene7);
+world2.setLand(state.land);
 var seed = "wheat";
 var building = false;
 var pieceType = "floor";
 var rot = 0;
-var target = {};
+var target2 = {};
 var hudTimer = 0;
+var shownLevel = playerLevel();
+var snapCamera = true;
 var level = 0;
 var standing = 0;
 var paint = 0;
@@ -1887,18 +2870,25 @@ function findTarget() {
       beast = i;
     }
   });
+  const nothing = { plot: -1, beast: -1, market: false, tree: -1, pond: -1, section: -1, bed: null, villager: false, bush: -1 };
+  const spot2 = spotAt(p) || (nearVillager(p) ? null : neighbourAt(p));
+  if (spot2) return { ...nothing, spot: spot2 };
+  if (isUnder(p)) return nothing;
   const bed = nearestBed(p);
   if (p.y > 1.5) return { plot: -1, beast: -1, market: false, tree: -1, pond: -1, section: -1, bed };
   const section = sectionAt(p);
-  return { plot, beast, market: dist(MARKET) < 4.5, tree: nearestTree(p), pond: nearestPond(p), section: section >= state.farm ? section : -1, bed };
+  return { plot, beast, market: dist(MARKET) < 4.5, tree: nearestTree(p), pond: nearestPond(p), section: section >= state.farm ? section : -1, bed, villager: nearVillager(p), bush: nearBush(p) };
 }
 function describe() {
-  const { plot, beast, market, tree: tree2, pond: pond2, section, bed } = target;
+  const { plot, beast, market, tree: tree2, pond: pond2, section, bed, villager: villager2, bush, spot: spot2 } = target2;
+  if (spot2) return { info: spot2.info, action: spot2.button === "action" ? spot2.label : "Action" };
   if (building) {
-    if (!target.cell) return { info: "Walk to the building area with yellow corners", action: "Place" };
+    if (!target2.cell) return { info: "Walk to the building area with yellow corners", action: "Place" };
     const cost = Object.entries(PIECES[pieceType].cost).map(([m, n]) => `${n} ${m} (${state.materials[m]})`).join(", ");
     return { info: `${held ? "Moving " : ""}${PIECES[pieceType].name}: ${cost}`, action: "Place" };
   }
+  if (villager2) return { info: `${VILLAGE.name}: tap Talk`, action: "Action" };
+  if (bush >= 0) return { info: playerLevel() < VILLAGE.level ? `Thick bushes. Too tough until level ${VILLAGE.level}` : "Thick bushes. Something is behind them", action: "Cut" };
   if (plot >= 0) {
     const s = cropStatus(plot);
     const water2 = state.sprinklers.includes(plot) ? "Sprinkler here" : `Interact adds a sprinkler (${SPRINKLER.price} + ${SPRINKLER.wood} wood)`;
@@ -1928,8 +2918,8 @@ function describe() {
 }
 function action() {
   if (isOpen() || sleeping) return;
-  target = { ...findTarget(), cell: targetCell(player.mesh) };
-  const { plot, beast, cell, tree: tree2 } = target;
+  target2 = { ...findTarget(), cell: targetCell(player.mesh) };
+  const { plot, beast, cell, tree: tree2, bush } = target2;
   if (building) {
     if (!cell) return toast("Move into the building area", true);
     if (place(cell, pieceType, rot, level, PAINTS[paint])) {
@@ -1939,7 +2929,10 @@ function action() {
         updateMove();
       }
     } else toast(problem(cell, pieceType, rot, level), true);
-  } else if (plot >= 0) {
+  } else if (target2.spot) {
+    if (target2.spot.button === "action") useSpot(target2.spot);
+  } else if (bush >= 0) cutBush2(bush);
+  else if (plot >= 0) {
     const s = cropStatus(plot);
     if (s.stage === "empty") {
       if (plant(plot, seed)) toast(`${CROPS[seed].name} planted`);
@@ -1960,27 +2953,33 @@ function action() {
 }
 function interact() {
   if (isOpen() || sleeping) return;
-  target = { ...findTarget(), cell: targetCell(player.mesh) };
+  target2 = { ...findTarget(), cell: targetCell(player.mesh) };
   if (building) {
     if (held) return toast("Place the piece you are moving first", true);
-    const removed = target.cell && remove(target.cell, pieceType, rot, level);
+    const removed = target2.cell && remove(target2.cell, pieceType, rot, level);
     if (removed) toast(`${PIECES[removed.type].name} removed, materials returned`);
     else toast("Nothing to remove here", true);
-  } else if (target.market) {
+  } else if (target2.market) {
     if (rescue()) toast("Shopkeeper: here is a free wheat seed");
     open("shop", "sell");
-  } else if (target.bed) goToSleep(target.bed);
-  else if (target.plot >= 0) {
-    const result = toggleSprinkler(target.plot);
+  } else if (target2.spot) {
+    if (target2.spot.button === "interact") useSpot(target2.spot);
+  } else if (target2.villager) open("village");
+  else if (target2.bed) goToSleep(target2.bed);
+  else if (target2.plot >= 0) {
+    const result = toggleSprinkler(target2.plot);
     if (result) toast(result === "installed" ? "Sprinkler installed" : "Sprinkler picked up, cost returned");
     else toast(`A sprinkler needs ${SPRINKLER.price} coins and ${SPRINKLER.wood} wood`, true);
-  } else if (target.section >= 0) {
-    if (target.section === state.farm && buySection()) toast(`${FARM_SECTIONS[target.section].name} is yours. Plant away`);
-    else toast(target.section === state.farm ? "Not enough coins yet" : "Buy the earlier field first", true);
-  } else if (target.pond >= 0) {
-    pondIndex = target.pond;
+  } else if (target2.section >= 0) {
+    if (target2.section === state.farm && buySection()) toast(`${FARM_SECTIONS[target2.section].name} is yours. Plant away`);
+    else toast(target2.section === state.farm ? "Not enough coins yet" : "Buy the earlier field first", true);
+  } else if (target2.pond >= 0) {
+    pondIndex = target2.pond;
     open("pond");
-  } else if (target.beast >= 0 || target.tree >= 0) toast(describe().info);
+  } else if (nearPet(player.mesh.position)) {
+    cuddle();
+    toast(`${petName(state.pets.active)} is happy`);
+  } else if (target2.beast >= 0 || target2.tree >= 0) toast(describe().info);
   else toast("Walk to the shopkeeper, a bed, a pond or a plot", true);
   hudTimer = 0;
 }
@@ -1996,29 +2995,75 @@ function chopTree(index) {
     refreshNature();
   }
 }
+function cutBush2(n) {
+  if (player.busy()) return;
+  if (playerLevel() < VILLAGE.level) return toast(`Come back at level ${VILLAGE.level}`, true);
+  const at = bushPosition(n);
+  player.chopSwing(at.x, at.z);
+  const result = cutBush(n);
+  if (result?.found) toast("You found a hidden village!");
+  else if (result) toast(result.gone ? "Bush cleared. Cut the others" : "Cut again");
+}
+function travel({ x, z }) {
+  releaseAll();
+  player.mesh.position.set(x, 0, z);
+  player.mesh.rotation.y = Math.PI;
+  input.yaw = 0;
+  snapCamera = true;
+  savePosition();
+}
+function useSpot(spot2) {
+  if (player.busy()) return;
+  if (spot2.swing) player.chopSwing(spot2.x, spot2.z);
+  const result = spot2.run();
+  if (result?.go) {
+    travel(result.go);
+    toast(result.text);
+  } else toast(result);
+}
 var ahead = (distance) => ({
   x: player.mesh.position.x + Math.sin(player.mesh.rotation.y) * distance,
   z: player.mesh.position.z + Math.cos(player.mesh.rotation.y) * distance
 });
-function plantTree2(kind) {
-  const spot2 = ahead(2);
-  const why = player.mesh.position.y > 0.5 ? "Go down to the ground first" : spotProblem(spot2, 0.6);
+function freeSpot(distance, radius) {
+  const p = player.mesh.position;
+  const first = ahead(distance);
+  if (!spotProblem(first, radius)) return first;
+  for (let r = distance; r <= 45; r += 1) {
+    for (let n = 0; n < 32; n++) {
+      const a = player.mesh.rotation.y + n / 32 * Math.PI * 2;
+      const spot2 = { x: p.x + Math.sin(a) * r, z: p.z + Math.cos(a) * r };
+      if (!spotProblem(spot2, radius)) return spot2;
+    }
+  }
+  return null;
+}
+function lookAt(spot2) {
+  const p = player.mesh.position, angle = Math.atan2(spot2.x - p.x, spot2.z - p.z);
+  player.mesh.rotation.y = angle;
+  input.yaw = angle + Math.PI;
+}
+function plantTree2(kind2) {
   close();
-  if (why) return toast(why, true);
-  if (plantTree(kind, spot2.x, spot2.z)) {
-    toast(`${TREES[kind].name} planted`);
+  if (isUnder(player.mesh.position)) return toast("Go up to the surface first", true);
+  const spot2 = freeSpot(2, 0.6);
+  if (!spot2) return toast("There is no free grass for a tree", true);
+  if (plantTree(kind2, spot2.x, spot2.z)) {
+    lookAt(spot2);
+    toast(`${TREES[kind2].name} planted`);
     refreshNature();
   } else toast("You cannot plant more trees", true);
 }
 function digPond() {
-  const spot2 = ahead(3.2);
-  const why = player.mesh.position.y > 0.5 ? "Go down to the ground first" : spotProblem(spot2, 2.1);
   close();
-  if (why) return toast(why, true);
-  if (buildPond(spot2.x, spot2.z)) {
-    toast("Pond ready. Tap Pond to add fish");
-    refreshNature();
-  }
+  if (isUnder(player.mesh.position)) return toast("Go up to the surface first", true);
+  const spot2 = freeSpot(3.6, 2.1);
+  if (!spot2) return toast("There is no free space for a pond", true);
+  if (!buildPond(spot2.x, spot2.z)) return;
+  lookAt(spot2);
+  refreshNature();
+  const steps = Math.round(Math.hypot(spot2.x - player.mesh.position.x, spot2.z - player.mesh.position.z));
+  toast(steps > 5 ? `Pond dug ${steps} steps ahead of you. Walk to it` : "Pond ready. Tap Pond to add fish");
 }
 function goToSleep(bed) {
   if (player.busy()) return toast("Stand still before sleeping", true);
@@ -2063,7 +3108,7 @@ function setBuilding(on) {
   building = on;
   level = standing = levelOf(player.mesh.position.y);
   updateTools();
-  world.grid.visible = on;
+  world2.grid.visible = on;
   $3("buildBar").hidden = !on;
   $3("hud").classList.toggle("building", on);
   $3("buildBtn").classList.toggle("on", on);
@@ -2073,7 +3118,10 @@ function setBuilding(on) {
   renderChoices();
   hudTimer = 0;
 }
-$3("buildBtn").addEventListener("click", () => setBuilding(!building));
+$3("buildBtn").addEventListener("click", () => {
+  if (isUnder(player.mesh.position)) return toast("You can only build on the surface", true);
+  setBuilding(!building);
+});
 $3("doneBtn").addEventListener("click", () => setBuilding(false));
 $3("rotateBtn").addEventListener("click", () => {
   rot = (rot + 1) % 4;
@@ -2126,6 +3174,12 @@ $3("moveBtn").addEventListener("click", () => {
   updateMove();
   toast("Walk to the new spot and tap Place");
 });
+$3("goalClose").addEventListener("click", () => {
+  state.settings.noGoal = true;
+  save();
+  $3("goal").hidden = true;
+  toast("Hidden. Turn it back on in Settings");
+});
 $3("anywayBtn").addEventListener("click", () => document.body.classList.add("anyway"));
 var GOALS = [
   ["Tap Shop and buy a seed", (s) => Object.values(s.seeds).some((n) => n) || s.plots.some((p) => p)],
@@ -2141,15 +3195,23 @@ function updateGoal() {
     s.tutorial++;
     save();
   }
-  $3("goal").hidden = s.tutorial >= GOALS.length;
-  if (!$3("goal").hidden) $3("goal").textContent = GOALS[s.tutorial][0];
+  const learning = s.tutorial < GOALS.length, quest = learning ? null : storyQuest();
+  $3("goal").hidden = s.settings.noGoal || !learning && !quest;
+  if (learning) $3("goalText").textContent = GOALS[s.tutorial][0];
+  else if (quest) $3("goalText").textContent = quest.done ? "Quest complete! Tap Quests to claim" : `${quest.text} \xB7 ${quest.have}/${quest.goal}`;
 }
 var lastSeeds = "";
 function updateHud() {
-  target = { ...findTarget(), cell: targetCell(player.mesh) };
+  target2 = { ...findTarget(), cell: targetCell(player.mesh) };
   const d = describe();
   $3("actionBtn").textContent = d.action;
-  $3("interactBtn").textContent = building ? "Remove" : target.market ? "Talk" : target.bed ? "Sleep" : target.plot >= 0 ? "Sprinkler" : target.section >= 0 ? "Buy land" : target.pond >= 0 ? "Pond" : "Interact";
+  const lv = playerLevel();
+  if (lv > shownLevel) toast(`Level ${lv}! Bonus coins added`);
+  shownLevel = lv;
+  $3("levelLine").textContent = `Level ${lv} \xB7 ${state.xp - xpForLevel(lv)}/${xpForLevel(lv + 1) - xpForLevel(lv)} XP`;
+  $3("giftBtn").classList.toggle("ready", dailyReady());
+  $3("interactBtn").textContent = building ? "Remove" : target2.spot?.button === "interact" ? target2.spot.label : target2.market || target2.villager ? "Talk" : target2.bed ? "Sleep" : target2.plot >= 0 ? "Sprinkler" : target2.section >= 0 ? "Buy land" : target2.pond >= 0 ? "Pond" : nearPet(player.mesh.position) ? "Pet" : "Interact";
+  $3("questBtn").classList.toggle("ready", questReady());
   $3("timeText").textContent = clockText();
   $3("energyFill").style.width = `${state.energy}%`;
   $3("context").hidden = !d.info;
@@ -2178,16 +3240,18 @@ initUI({
   digPond,
   refreshNature,
   pondIndex: () => pondIndex,
-  onLand: () => world.setLand(state.land),
+  onLand: () => world2.setLand(state.land),
   reset() {
     held = null;
     updateMove();
     reset();
     player.mesh.position.set(state.player.x, 0, state.player.z);
-    world.setLand(state.land);
-    initFarm(scene4, world.soils);
-    loadBuildings(scene4);
-    initNature(scene4, world.soils);
+    world2.setLand(state.land);
+    initFarm(scene7, world2.soils);
+    loadBuildings(scene7);
+    initNature(scene7, world2.soils);
+    clearEntrance();
+    snapCamera = true;
     setBuilding(false);
   }
 });
@@ -2204,18 +3268,22 @@ document.addEventListener("visibilitychange", () => {
   }
 });
 setInterval(savePosition, 5e3);
-var clock2 = new THREE7.Clock();
-var look = new THREE7.Vector3();
-var wanted = new THREE7.Vector3();
-var first = true;
+var clock5 = new THREE10.Clock();
+var look = new THREE10.Vector3();
+var wanted = new THREE10.Vector3();
 function frame() {
-  const dt = Math.min(clock2.getDelta(), 0.05), time = clock2.elapsedTime;
-  if (!isOpen() && !sleeping) player.update(dt, buildColliders, natureColliders);
+  const dt = Math.min(clock5.getDelta(), 0.05), time = clock5.elapsedTime;
+  if (!isOpen() && !sleeping) player.update(dt, buildColliders, natureColliders, villageColliders, underColliders);
   if (!sleeping) player.animateAxe(dt);
   updateFarm(dt, time, soilColors);
   const p = player.mesh.position;
   updateNature(dt, p);
-  updateSky(dt, p);
+  const dug = sleeping ? 0 : updatePet(dt, player.mesh);
+  if (dug) toast(`${petName(state.pets.active)} dug up ${dug} coins`);
+  updateSky(dt, p, isUnder(p));
+  updateVillage(dt, p, camera.position);
+  const area = updateUnder(dt, p, camera.position);
+  if (area) toast(`Discovered: ${area}`);
   uiTimer -= dt;
   if (uiTimer <= 0) {
     uiTimer = 1;
@@ -2230,23 +3298,25 @@ function frame() {
   if (building) updateGhost(targetCell(player.mesh), pieceType, rot, level);
   const flat = Math.cos(input.pitch) * 11;
   wanted.set(p.x + Math.sin(input.yaw) * flat, p.y + 1.2 + Math.sin(input.pitch) * 11, p.z + Math.cos(input.yaw) * flat);
-  camera.position.lerp(wanted, first ? 1 : 1 - Math.exp(-dt * 10));
+  camera.position.lerp(wanted, snapCamera ? 1 : 1 - Math.exp(-dt * 10));
   look.set(p.x, p.y + 1.2, p.z);
   camera.lookAt(look);
-  first = false;
+  snapCamera = false;
   updateCoins();
   hudTimer -= dt;
   if (hudTimer <= 0) {
     hudTimer = 0.2;
     updateHud();
   }
-  renderer.render(scene4, camera);
+  renderer.render(scene7, camera);
 }
 resize();
 renderChoices();
 updateTools();
 window.blockWorldReady = true;
 $3("loading").remove();
+levelNotes.forEach((note) => toast(note));
+if (dailyReady()) open("daily");
 renderer.setAnimationLoop(frame);
 </script>
 </body>
