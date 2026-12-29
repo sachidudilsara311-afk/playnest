@@ -1,0 +1,296 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin</title>
+<style>
+:root{--bg:#0f1024;--card:#1b1d3a;--fg:#eef0ff;--mute:#a5a9cf;--acc:#ffc83d;--line:#383b66;color-scheme:dark}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:20px 16px 40px}
+h1{color:var(--acc);margin:8px 0}h2{margin:28px 0 8px;font-size:1.15rem}
+label{display:block;margin:10px 0 2px;color:var(--mute)}
+input,select{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.card{background:var(--card);border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.card h3{margin:0 0 8px;font-size:1rem}
+.card .cat{color:var(--mute);font-size:.85rem;margin:0 0 8px}
+.btn{background:var(--acc);color:#211800;border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;display:inline-block}
+.btn:disabled{opacity:.5}
+.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.del{background:#ff6b6b;color:#2a0000}
+.hidden{display:none}
+#status{color:var(--acc);min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+<h1>Admin</h1>
+<p class="row"><a class="btn ghost" href="index.html">View site</a><button class="btn ghost" id="loadall">Load current settings</button></p>
+
+<h2>Connection</h2>
+<label>GitHub username<input id="owner" autocapitalize="off"></label>
+<label>Repository name<input id="repo" autocapitalize="off"></label>
+<label>Access token<input id="token" type="password"></label>
+
+<h2>Site settings</h2>
+<label>Site name<input id="sname_in"></label>
+<label>Categories (comma separated)<input id="cats" placeholder="Action, Puzzle, Adventure, Casual"></label>
+<label>Logo (optional)<input id="logo_in" type="file" accept="image/*"></label>
+<p class="row"><button class="btn" id="save_site">Save site settings</button></p>
+
+<h2>Add or edit a game</h2>
+<label>Game name<input id="name"></label>
+<label>Category<select id="gcat"></select></label>
+<label>Game files (select all: index.html, style.css, script.js, images)<input id="files" type="file" multiple></label>
+<label>Cover image (optional)<input id="cover" type="file" accept="image/*"></label>
+<p class="row"><button class="btn" id="up">Upload game</button><button class="btn ghost hidden" id="cancel">Cancel edit</button></p>
+
+<h2>Visitors</h2>
+<p class="row"><button class="btn ghost" id="stats">Show visitor stats</button></p>
+<label>Firebase database URL (admin only, for stats)<input id="dburl_in" placeholder="https://...firebaseio.com" autocapitalize="off"></label>
+<div class="grid" id="stat-out"></div>
+
+<h2>Games</h2>
+<div class="grid" id="list"></div>
+<p id="status" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $("status").textContent = t;
+let editing = null;
+let cats = ["Action", "Puzzle", "Adventure", "Casual"];
+
+if (location.hostname.endsWith(".github.io")) {
+  $("owner").value = location.hostname.split(".")[0];
+  const first = location.pathname.split("/")[1];
+  $("repo").value = first && !first.endsWith(".html") ? first : location.hostname;
+}
+
+function b64Utf8(str) {
+  return btoa(Array.from(new TextEncoder().encode(str), b => String.fromCharCode(b)).join(""));
+}
+function utf8FromB64(b) {
+  const bin = atob(b.replace(/\n/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+const b64File = blob => new Promise((ok, no) => {
+  const f = new FileReader();
+  f.onload = () => ok(f.result.split(",")[1]);
+  f.onerror = no;
+  f.readAsDataURL(blob);
+});
+
+async function api(path, method = "GET", body) {
+  if (!$("owner").value || !$("repo").value || !$("token").value) throw new Error("Fill username, repository and token first.");
+  const url = `https://api.github.com/repos/${$("owner").value.trim()}/${$("repo").value.trim()}/contents/` +
+    path.split("/").map(encodeURIComponent).join("/");
+  const r = await fetch(url, {
+    method, cache: "no-store", body: body && JSON.stringify(body),
+    headers: { Authorization: "Bearer " + $("token").value.trim(), Accept: "application/vnd.github+json" }
+  });
+  if (r.status === 404 && method === "GET") return null;
+  if (!r.ok) throw new Error("GitHub error " + r.status + ". Check username, repository and token.");
+  return r.json();
+}
+async function readJSON(path) {
+  const f = await api(path);
+  return f ? JSON.parse(utf8FromB64(f.content)) : null;
+}
+async function put(path, content) {
+  const old = await api(path);
+  await api(path, "PUT", { message: "Update " + path, content, sha: old?.sha });
+}
+const writeJSON = (path, obj) => put(path, b64Utf8(JSON.stringify(obj, null, 2)));
+
+async function run(job) {
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
+  try { await job(); } catch (e) { say(e.message); }
+  document.querySelectorAll("button").forEach(b => b.disabled = false);
+}
+
+function parseCats(s) {
+  return [...new Set(s.split(",").map(x => x.trim()).filter(Boolean))];
+}
+function setCats(list) {
+  cats = list;
+  const sel = $("gcat"), keep = sel.value;
+  sel.replaceChildren(...list.map(c => {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c;
+    return o;
+  }));
+  if (keep && list.includes(keep)) sel.value = keep;
+}
+function resetForm() {
+  editing = null;
+  $("name").value = "";
+  $("files").value = "";
+  $("cover").value = "";
+  $("up").textContent = "Upload game";
+  $("cancel").classList.add("hidden");
+}
+
+function render(list) {
+  $("list").replaceChildren(...list.map(g => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const h = document.createElement("h3");
+    h.textContent = g.name;
+    const c = document.createElement("p");
+    c.className = "cat";
+    c.textContent = g.category || "Other";
+    const edit = document.createElement("button");
+    edit.className = "btn ghost";
+    edit.textContent = "Edit";
+    edit.onclick = () => {
+      editing = g;
+      if (!cats.includes(g.category)) setCats([...cats, g.category]);
+      $("name").value = g.name;
+      $("gcat").value = g.category || cats[0];
+      $("up").textContent = "Save changes";
+      $("cancel").classList.remove("hidden");
+      say("Editing " + g.name + ". Choosing files is optional.");
+      $("name").scrollIntoView();
+    };
+    const del = document.createElement("button");
+    del.className = "btn del";
+    del.textContent = "Remove";
+    let sure = false;
+    del.onclick = () => {
+      if (!sure) { sure = true; del.textContent = "Tap again"; return; }
+      run(async () => {
+        const next = ((await readJSON("games.json")) || []).filter(x => x.path !== g.path);
+        await writeJSON("games.json", next);
+        render(next);
+        say("Removed from the site.");
+      });
+    };
+    card.append(h, c, edit, document.createTextNode(" "), del);
+    return card;
+  }));
+}
+
+$("loadall").onclick = () => run(async () => {
+  const s = (await readJSON("site.json")) || {};
+  $("sname_in").value = s.name || "";
+  $("cats").value = (s.categories || cats).join(", ");
+  setCats(s.categories && s.categories.length ? s.categories : cats);
+  render((await readJSON("games.json")) || []);
+  say("Loaded.");
+});
+
+$("save_site").onclick = () => run(async () => {
+  const cur = (await readJSON("site.json")) || {};
+  const name = $("sname_in").value.trim() || cur.name || "Games";
+  const categories = parseCats($("cats").value);
+  const finalCats = categories.length ? categories : cats;
+  let logo = cur.logo || "";
+  const file = $("logo_in").files[0];
+  if (file) {
+    const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+    const p = "site/logo-" + Date.now() + "." + ext;
+    say("Uploading logo…");
+    await put(p, await b64File(file));
+    logo = p;
+  }
+  await writeJSON("site.json", { name, categories: finalCats, logo });
+  setCats(finalCats);
+  $("logo_in").value = "";
+  say("Site settings saved.");
+});
+
+$("cancel").onclick = () => { resetForm(); say(""); };
+
+$("up").onclick = () => run(async () => {
+  const name = $("name").value.trim();
+  const category = $("gcat").value || "Other";
+  const files = [...$("files").files];
+  const cover = $("cover").files[0];
+  if (!name) return say("Enter a game name.");
+  if (!editing && !files.length) return say("Choose the game files.");
+
+  let dir;
+  if (editing) dir = editing.path.slice(0, editing.path.lastIndexOf("/"));
+  else {
+    const slug = name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game-" + Date.now();
+    dir = "games/" + slug;
+  }
+
+  if (files.length) {
+    const htmls = files.filter(f => /\.html?$/i.test(f.name));
+    const main = files.find(f => f.name.toLowerCase() === "index.html") || (htmls.length === 1 ? htmls[0] : null);
+    if (!main) return say("Include one file named index.html.");
+    for (const f of files) {
+      say("Uploading " + f.name + "…");
+      await put(dir + "/" + (f === main ? "index.html" : f.name), await b64File(f));
+    }
+  }
+
+  let coverPath = editing?.cover || "";
+  if (cover) {
+    const ext = (cover.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+    coverPath = dir + "/cover." + ext;
+    say("Uploading cover…");
+    await put(coverPath, await b64File(cover));
+  }
+
+  const entry = { name, category, path: dir + "/index.html", cover: coverPath };
+  const list = (await readJSON("games.json")) || [];
+  const next = editing
+    ? list.map(g => g.path === editing.path ? entry : g)
+    : [entry, ...list.filter(g => g.path !== entry.path)];
+  await writeJSON("games.json", next);
+  render(next);
+  resetForm();
+  say("Done! The game is on the site.");
+});
+
+const DB_URL = "https://playnest-23fd2-default-rtdb.firebaseio.com";
+const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function statCard(title, value) {
+  const c = document.createElement("div");
+  c.className = "card";
+  const t = document.createElement("p");
+  t.className = "cat";
+  t.textContent = title;
+  const v = document.createElement("h3");
+  v.textContent = String(value);
+  c.append(t, v);
+  return c;
+}
+$("stats").onclick = async () => {
+  const base = ($("dburl_in").value.trim() || DB_URL).replace(/\/$/, "");
+  if (base.includes("PASTE_HERE")) return say("Firebase URL එක දාන්න.");
+  try {
+    const get = p => fetch(base + p + ".json", { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
+    const [daily, total] = await Promise.all([get("/daily"), get("/views")]);
+    const d = daily || {};
+    const today = new Date();
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const x = new Date(today);
+      x.setDate(today.getDate() - i);
+      days.push({ key: dayKey(x), n: d[dayKey(x)] || 0 });
+    }
+    const mon = dayKey(today).slice(0, 7);
+    const monthN = Object.entries(d).filter(([k]) => k.startsWith(mon)).reduce((a, [, v]) => a + v, 0);
+    $("stat-out").replaceChildren(
+      statCard("අද", d[dayKey(today)] || 0),
+      statCard("මේ සතිය (දින 7)", days.reduce((a, x) => a + x.n, 0)),
+      statCard("මේ මාසය", monthN),
+      statCard("මුළු කාලය", total || 0),
+      ...days.map(x => statCard(x.key, x.n))
+    );
+    say("Stats loaded.");
+  } catch (e) {
+    say("Could not load stats. Check the Firebase URL and rules.");
+  }
+};
+
+setCats(cats);
+</script>
+</body>
+</html>
