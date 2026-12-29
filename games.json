@@ -1,12 +1,13 @@
 [
   {
-    "name": "Color Sort",
-    "path": "games/color-sort/index.html",
-    "cover": ""
+    "name": "Block World",
+    "category": "Adventure",
+    "path": "games/block-world/index.html",
+    "cover": "games/block-world/cover.png"
   },
   {
-    "name": "block world",
-    "path": "games/block-world/index.html",
+    "name": "Color Sort",
+    "path": "games/color-sort/index.html",
     "cover": ""
   }
 ]
