@@ -1,10 +1,10 @@
 // Firebase config එක: කලින් දාපු values ම ආයෙත් මෙතනට paste කරන්න
 const FIREBASE_CONFIG = {
-  apiKey: "PASTE_HERE",
-  authDomain: "PASTE_HERE",
-  databaseURL: "https://PASTE_HERE-default-rtdb.firebaseio.com",
-  projectId: "PASTE_HERE",
-  appId: "PASTE_HERE"
+  apiKey: "AIzaSyDVto5-JK7yKGzUTlGjjcA4gs2WUaPY57U",
+  authDomain: "playnest-23fd2.firebaseapp.com",
+  databaseURL: "https://playnest-23fd2-default-rtdb.firebaseio.com",
+  projectId: "playnest-23fd2",
+  appId: "1:142957736519:web:675067e1b9fb06b5383762"
 };
 
 (function () {
