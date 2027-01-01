@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<title>Block World</title>
+<meta name="claude:search" content="Block World is a 3D farming, trading and building game for phones in landscape. Grow wheat, carrots, tomatoes and corn, raise chickens, cows and sheep, sell to a shopkeeper and build a house. Blocky Roblox-style look with touch joystick.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="game" aria-label="Block World game view"></canvas>
+
+<div id="hud">
+  <div id="coins" class="chip"><i class="coin"></i><span id="coinText">500</span></div>
+  <div id="timeBox" class="chip"><span id="timeText"></span><br><span id="levelLine"></span><span id="energy" role="meter" aria-label="Energy"><i id="energyFill"></i></span></div>
+  <div id="goal" class="chip"><span id="goalText"></span><button id="goalClose" aria-label="Hide this message">&#10005;</button></div>
+  <nav id="menu">
+    <button data-open="bag">Bag</button>
+    <button data-open="shop">Shop</button>
+    <button data-open="daily" id="giftBtn">Gift</button>
+    <button data-open="quests" id="questBtn">Quests</button>
+    <button id="buildBtn">Build</button>
+    <button data-open="settings" aria-label="Settings">&#9881;</button>
+  </nav>
+  <div id="toasts" role="status"></div>
+  <div id="context" class="chip" hidden></div>
+  <div id="seeds" hidden></div>
+  <div id="buildBar" hidden>
+    <div id="tools">
+      <button id="downBtn" aria-label="Level down">&#9660;</button>
+      <output id="levelText">Level 1</output>
+      <button id="upBtn" aria-label="Level up">&#9650;</button>
+      <button id="paintBtn">Paint<i id="swatch"></i></button>
+      <button id="rotateBtn">Rotate</button>
+      <button id="moveBtn">Move</button>
+      <button id="doneBtn">Done</button>
+    </div>
+    <div id="pieces"></div>
+  </div>
+  <div id="stick" aria-label="Move"><div id="knob"></div></div>
+  <div id="pad">
+    <button id="interactBtn" class="round">Interact</button>
+    <button id="actionBtn" class="round big">Action</button>
+    <button id="jumpBtn" class="round">Jump</button>
+  </div>
+</div>
+
+<div id="modal" hidden>
+  <section id="panel">
+    <header><div id="tabs"></div><button id="closeBtn" aria-label="Close">&#10005;</button></header>
+    <div id="panelBody"></div>
+  </section>
+</div>
+
+<div id="sleep" hidden><p>Sleeping…</p></div>
+
+<div id="rotate">
+  <div class="phone"></div>
+  <h1>Rotate Your Phone</h1>
+  <p>Block World plays sideways.</p>
+  <button id="anywayBtn">Play anyway</button>
+</div>
+
+<div id="loading">Loading Block World…</div>
+<script>
+  setTimeout(function () {
+    var l = document.getElementById('loading');
+    if (l && !window.blockWorldReady) l.textContent = 'Could not load the game. Check your internet connection and reload.';
+  }, 15000);
+</script>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js"}}</script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
