@@ -1,14 +1,14 @@
 [
   {
-    "name": "playnest",
-    "category": "Adventure",
-    "path": "games/playnest/index.html",
-    "cover": ""
-  },
-  {
     "name": "Block World",
     "category": "Adventure",
     "path": "games/block-world/index.html",
+    "cover": "games/block-world/cover.png"
+  },
+  {
+    "name": "playnest",
+    "category": "Adventure",
+    "path": "games/playnest/index.html",
     "cover": ""
   },
   {
