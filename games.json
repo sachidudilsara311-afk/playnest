@@ -6,12 +6,6 @@
     "cover": "games/block-world/cover.png"
   },
   {
-    "name": "playnest",
-    "category": "Adventure",
-    "path": "games/playnest/index.html",
-    "cover": ""
-  },
-  {
     "name": "Color Sort",
     "path": "games/color-sort/index.html",
     "cover": ""
