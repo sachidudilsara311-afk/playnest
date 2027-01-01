@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Admin</title>
+<style>
+:root{--bg:#0f1024;--card:#1b1d3a;--fg:#eef0ff;--mute:#a5a9cf;--acc:#ffc83d;--line:#383b66;--ok:#4ade80;--bad:#ff8a8a;color-scheme:dark}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.6 system-ui,sans-serif}
+main{max-width:900px;margin:auto;padding:20px 16px 40px}
+h1{color:var(--acc);margin:8px 0}h2{margin:28px 0 8px;font-size:1.15rem}
+label{display:block;margin:10px 0 2px;color:var(--mute)}
+input,select{width:100%;padding:11px;border-radius:8px;border:1px solid var(--line);background:var(--card);color:var(--fg);font:inherit}
+input[type=checkbox]{width:auto}
+.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;align-items:center}
+.grid{display:grid;gap:12px;grid-template-columns:repeat(auto-fill,minmax(160px,1fr))}
+.card{background:var(--card);border-radius:12px;padding:12px;min-width:0;overflow-wrap:anywhere}
+.card h3{margin:0 0 8px;font-size:1rem}
+.card .cat{color:var(--mute);font-size:.85rem;margin:0 0 8px}
+.btn{background:var(--acc);color:#211800;border:0;border-radius:8px;padding:9px 16px;font:inherit;font-weight:700;text-decoration:none;cursor:pointer;display:inline-block}
+.btn:disabled{opacity:.5}
+.ghost{background:transparent;color:var(--acc);border:1px solid var(--acc)}
+.del{background:#ff6b6b;color:#2a0000}
+.small{padding:2px 10px;font-size:1rem}
+.drop{border:2px dashed var(--line);border-radius:14px;padding:22px 14px;text-align:center;color:var(--mute);margin-top:10px;transition:.15s}
+.drop.over{border-color:var(--acc);background:#22264a;color:var(--fg)}
+.qrow{display:flex;justify-content:space-between;gap:10px;align-items:center;background:var(--card);padding:10px 12px;border-radius:10px;margin:6px 0}
+.qinfo{min-width:0;overflow-wrap:anywhere}
+.qinfo small{color:var(--mute);display:block}
+#sum{font-weight:700;color:var(--acc);margin:10px 0 4px}
+progress{width:100%;height:14px;margin-top:10px;accent-color:var(--acc)}
+#status{color:var(--acc);min-height:1.5em;overflow-wrap:anywhere}
+#result li.ok{color:var(--ok)}#result li.err{color:var(--bad)}
+#result{padding-left:18px}
+</style>
+</head>
+<body>
+<main>
+<h1>Admin</h1>
+<p class="row"><a class="btn ghost" href="index.html">View site</a><button class="btn ghost" id="loadall">Load current settings</button></p>
+
+<h2>Connection</h2>
+<label>GitHub username<input id="owner" autocapitalize="off"></label>
+<label>Repository name<input id="repo" autocapitalize="off"></label>
+<label>Access token<input id="token" type="password"></label>
+
+<h2>Site settings</h2>
+<label>Site name<input id="sname_in"></label>
+<label>Categories (comma separated)<input id="cats" placeholder="Action, Puzzle, Adventure, Casual"></label>
+<label>Logo (optional)<input id="logo_in" type="file" accept="image/*"></label>
+<p class="row"><button class="btn" id="save_site">Save site settings</button></p>
+
+<h2>Files to upload</h2>
+<p style="color:var(--mute);margin:0">Files add කරන හැම වාරේම කලින් තෝරපු ඒවා queue එකේ තියෙනවා. Folder structure එක එලෙසම තියෙනවා.</p>
+<div class="drop" id="drop">
+  Files or folders මෙතනට drag කරලා දාන්න
+  <div class="row" style="justify-content:center">
+    <button class="btn" id="addFiles">+ Add files</button>
+    <button class="btn" id="addFolder">+ Add folder</button>
+  </div>
+</div>
+<input id="pickFiles" type="file" multiple hidden>
+<input id="pickFolder" type="file" webkitdirectory multiple hidden>
+<div id="sum"></div>
+<label class="row"><input id="replace" type="checkbox"> Same path එකේ file එකක් ආවොත් replace කරන්න</label>
+<p class="row"><button class="btn ghost" id="addMore">+ Add more</button><button class="btn del" id="clearAll">Remove all</button></p>
+<div id="qlist"></div>
+<p id="empty" style="color:var(--mute)">තවම files නෑ.</p>
+<progress id="bar" value="0" max="1" hidden></progress>
+<ul id="result"></ul>
+
+<h2>Game upload</h2>
+<label>Game name<input id="name"></label>
+<label>Category<select id="gcat"></select></label>
+<label>Cover image (optional)<input id="cover" type="file" accept="image/*"></label>
+<p class="row"><button class="btn" id="up">Upload game</button><button class="btn ghost" id="cancel" hidden>Cancel edit</button></p>
+<p style="color:var(--mute);margin:0">Game folder එකේ ඇතුළේ index.html තියෙන්න ඕන. Folder එක එකක් තෝරලා තියෙනවා නම්, ඒ folder නම game root වෙනවා.</p>
+
+<h2>Site files</h2>
+<label>Target folder in repo (empty = main folder)<input id="target" placeholder="e.g. assets" autocapitalize="off"></label>
+<p class="row"><button class="btn" id="sup">Upload queue to site</button></p>
+
+<h2>Visitors</h2>
+<p class="row"><button class="btn ghost" id="stats">Show visitor stats</button></p>
+<div class="grid" id="stat-out"></div>
+
+<h2>Games</h2>
+<div class="grid" id="list"></div>
+<p id="status" role="status"></p>
+</main>
+<script>
+const $ = id => document.getElementById(id);
+const say = t => $("status").textContent = t;
+const MAX_MB = 25;
+let queue = [];            // { file, rel }
+let editing = null;
+let cats = ["Action", "Puzzle", "Adventure", "Casual"];
+const DB_URL = "https://playnest-23fd2-default-rtdb.firebaseio.com";
+
+if (location.hostname.endsWith(".github.io")) {
+  $("owner").value = location.hostname.split(".")[0];
+  const first = location.pathname.split("/")[1];
+  $("repo").value = first && !first.endsWith(".html") ? first : location.hostname;
+}
+
+/* ---------- GitHub helpers ---------- */
+function b64Utf8(str) {
+  return btoa(Array.from(new TextEncoder().encode(str), b => String.fromCharCode(b)).join(""));
+}
+function utf8FromB64(b) {
+  const bin = atob(b.replace(/\n/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(bin, c => c.charCodeAt(0)));
+}
+const b64File = blob => new Promise((ok, no) => {
+  const f = new FileReader();
+  f.onload = () => ok(f.result.split(",")[1]);
+  f.onerror = no;
+  f.readAsDataURL(blob);
+});
+async function api(path, method = "GET", body) {
+  if (!$("owner").value || !$("repo").value || !$("token").value) throw new Error("Username, repository සහ token දාන්න.");
+  const url = `https://api.github.com/repos/${$("owner").value.trim()}/${$("repo").value.trim()}/contents/` +
+    path.split("/").map(encodeURIComponent).join("/");
+  const r = await fetch(url, {
+    method, cache: "no-store", body: body && JSON.stringify(body),
+    headers: { Authorization: "Bearer " + $("token").value.trim(), Accept: "application/vnd.github+json" }
+  });
+  if (r.status === 404 && method === "GET") return null;
+  if (!r.ok) throw new Error("GitHub error " + r.status + ". Username, repository සහ token පරීක්ෂා කරන්න.");
+  return r.json();
+}
+async function readJSON(path) {
+  const f = await api(path);
+  return f ? JSON.parse(utf8FromB64(f.content)) : null;
+}
+async function put(path, content) {
+  const old = await api(path);
+  await api(path, "PUT", { message: "Update " + path, content, sha: old?.sha });
+}
+const writeJSON = (path, obj) => put(path, b64Utf8(JSON.stringify(obj, null, 2)));
+
+async function run(job) {
+  document.querySelectorAll("button").forEach(b => b.disabled = true);
+  try { await job(); } catch (e) { say(e.message); }
+  document.querySelectorAll("button").forEach(b => b.disabled = false);
+}
+
+/* ---------- Queue ---------- */
+const fmtSize = n => n < 1024 ? n + " B" : n < 1048576 ? (n / 1024).toFixed(1) + " KB" : (n / 1048576).toFixed(1) + " MB";
+const typeOf = name => (name.split(".").pop() || "file").toUpperCase();
+const folderOf = rel => rel.includes("/") ? rel.slice(0, rel.lastIndexOf("/")) : "(main)";
+
+function addEntries(entries) {
+  const replace = $("replace").checked;
+  let added = 0, replaced = 0, dup = 0;
+  for (const e of entries) {
+    const i = queue.findIndex(q => q.rel === e.rel);
+    if (i >= 0) {
+      if (replace) { queue[i] = e; replaced++; } else dup++;
+    } else { queue.push(e); added++; }
+  }
+  renderQueue();
+  const parts = [added + " අලුත් එකතු වුණා"];
+  if (replaced) parts.push(replaced + " replace වුණා");
+  if (dup) parts.push(dup + " duplicate skip වුණා (replace tick කරලා ආයෙ දාන්න)");
+  say(parts.join(", ") + ".");
+}
+
+function renderQueue() {
+  const total = queue.reduce((a, q) => a + q.file.size, 0);
+  const tops = new Set(queue.map(q => q.rel.includes("/") ? q.rel.split("/")[0] : "(files)"));
+  $("sum").textContent = `${queue.length} files · ${fmtSize(total)} · folders ${tops.size}`;
+  $("qlist").replaceChildren(...queue.map((q, i) => {
+    const row = document.createElement("div");
+    row.className = "qrow";
+    const info = document.createElement("div");
+    info.className = "qinfo";
+    const n = document.createElement("strong");
+    n.textContent = q.rel;
+    const m = document.createElement("small");
+    const big = q.file.size > MAX_MB * 1048576 ? " · ⚠ " + MAX_MB + "MB ට වැඩියි, skip වෙනවා" : "";
+    m.textContent = `${typeOf(q.file.name)} · ${fmtSize(q.file.size)} · ${folderOf(q.rel)}${big}`;
+    info.append(n, m);
+    const x = document.createElement("button");
+    x.className = "btn del small";
+    x.textContent = "×";
+    x.title = "Remove";
+    x.onclick = () => { queue.splice(i, 1); renderQueue(); };
+    row.append(info, x);
+    return row;
+  }));
+  $("empty").hidden = queue.length > 0;
+}
+
+$("addFiles").onclick = $("addMore").onclick = () => $("pickFiles").click();
+$("addFolder").onclick = () => $("pickFolder").click();
+$("pickFiles").onchange = e => {
+  addEntries([...e.target.files].map(f => ({ file: f, rel: f.name })));
+  e.target.value = "";
+};
+$("pickFolder").onchange = e => {
+  addEntries([...e.target.files].map(f => ({ file: f, rel: f.webkitRelativePath || f.name })));
+  e.target.value = "";
+};
+$("clearAll").onclick = () => { queue = []; renderQueue(); say("Queue cleared."); };
+
+/* Drag and drop (folders included) */
+async function walk(entry, prefix, out) {
+  if (entry.isFile) {
+    const file = await new Promise((ok, no) => entry.file(ok, no));
+    out.push({ file, rel: prefix + entry.name });
+  } else if (entry.isDirectory) {
+    const reader = entry.createReader();
+    let batch;
+    do {
+      batch = await new Promise((ok, no) => reader.readEntries(ok, no));
+      for (const c of batch) await walk(c, prefix + entry.name + "/", out);
+    } while (batch.length);
+  }
+}
+const drop = $("drop");
+["dragenter", "dragover"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.add("over"); }));
+["dragleave", "drop"].forEach(ev => drop.addEventListener(ev, e => { e.preventDefault(); drop.classList.remove("over"); }));
+drop.addEventListener("drop", async e => {
+  const roots = [...e.dataTransfer.items].map(it => it.webkitGetAsEntry && it.webkitGetAsEntry()).filter(Boolean);
+  const out = [];
+  if (roots.length) for (const r of roots) await walk(r, "", out);
+  else for (const f of e.dataTransfer.files) out.push({ file: f, rel: f.name });
+  addEntries(out);
+});
+
+/* ---------- Upload ---------- */
+async function uploadList(items) {           // items: [{ file, path }]
+  const res = { ok: 0, errors: [] };
+  $("bar").max = items.length;
+  $("bar").value = 0;
+  $("bar").hidden = false;
+  $("result").replaceChildren();
+  for (let i = 0; i < items.length; i++) {
+    const { file, path } = items[i];
+    say(`Uploading ${i + 1}/${items.length}: ${path}`);
+    if (file.size > MAX_MB * 1048576) res.errors.push(path + " (ගොඩක් විශාලයි)");
+    else {
+      try { await put(path, await b64File(file)); res.ok++; }
+      catch (err) { res.errors.push(path + ": " + err.message); }
+    }
+    $("bar").value = i + 1;
+  }
+  $("bar").hidden = true;
+  const lines = [];
+  lines.push(Object.assign(document.createElement("li"), { className: "ok", textContent: res.ok + " files upload වුණා" }));
+  for (const e of res.errors) lines.push(Object.assign(document.createElement("li"), { className: "err", textContent: "✗ " + e }));
+  $("result").replaceChildren(...lines);
+  return res;
+}
+function finish(res) {
+  if (!res.errors.length) {
+    queue = [];
+    renderQueue();
+    say("Done! " + res.ok + " files uploaded.");
+  } else {
+    say("Upload ඉවරයි, නමුත් " + res.errors.length + " ක් fail වුණා. Failed ඒවා queue එකේ තියෙනවා.");
+  }
+}
+
+// Game root: all paths share the same top folder → strip it
+function stripTop(entries) {
+  if (!entries.length) return entries;
+  const first = entries[0].rel.split("/")[0];
+  const same = entries.every(e => e.rel.includes("/") && e.rel.split("/")[0] === first);
+  return same ? entries.map(e => ({ ...e, rel: e.rel.slice(first.length + 1) })) : entries;
+}
+const slugify = s => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "game-" + Date.now();
+
+$("up").onclick = () => run(async () => {
+  const name = $("name").value.trim();
+  const category = $("gcat").value || "Other";
+  const cover = $("cover").files[0];
+  if (!name) return say("Game name එක දාන්න.");
+  if (!queue.length && !editing) return say("Files add කරන්න.");
+
+  const dir = editing ? editing.path.slice(0, editing.path.lastIndexOf("/")) : "games/" + slugify(name);
+  let coverPath = editing?.cover || "";
+
+  if (queue.length) {
+    const entries = stripTop([...queue]);
+    if (!entries.some(e => e.rel.toLowerCase() === "index.html"))
+      return say("Game root එකේ index.html නෑ. Folder එක හරිද බලන්න.");
+    const res = await uploadList(entries.map(e => ({ file: e.file, path: dir + "/" + e.rel })));
+    if (res.errors.length) return finish(res);
+  }
+  if (cover) {
+    const ext = (cover.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+    coverPath = dir + "/cover." + ext;
+    say("Cover upload වෙනවා…");
+    await put(coverPath, await b64File(cover));
+  }
+  const entry = { name, category, path: dir + "/index.html", cover: coverPath };
+  const list = (await readJSON("games.json")) || [];
+  const next = editing
+    ? list.map(g => g.path === editing.path ? entry : g)
+    : [entry, ...list.filter(g => g.path !== entry.path)];
+  await writeJSON("games.json", next);
+  render(next);
+  queue = []; renderQueue();
+  resetForm();
+  say("Game saved! සයිට් එකේ පෙනේවි.");
+});
+
+$("sup").onclick = () => run(async () => {
+  if (!queue.length) return say("Files add කරන්න.");
+  const base = $("target").value.trim().replace(/^\/+|\/+$/g, "");
+  const res = await uploadList(queue.map(e => ({ file: e.file, path: (base ? base + "/" : "") + e.rel })));
+  finish(res);
+});
+
+/* ---------- Games list ---------- */
+function setCats(list) {
+  cats = list;
+  const sel = $("gcat"), keep = sel.value;
+  sel.replaceChildren(...list.map(c => {
+    const o = document.createElement("option");
+    o.value = c; o.textContent = c;
+    return o;
+  }));
+  if (keep && list.includes(keep)) sel.value = keep;
+}
+const parseCats = s => [...new Set(s.split(",").map(x => x.trim()).filter(Boolean))];
+function resetForm() {
+  editing = null;
+  $("name").value = "";
+  $("cover").value = "";
+  $("up").textContent = "Upload game";
+  $("cancel").hidden = true;
+}
+function render(list) {
+  $("list").replaceChildren(...list.map(g => {
+    const card = document.createElement("div");
+    card.className = "card";
+    const h = document.createElement("h3");
+    h.textContent = g.name;
+    const c = document.createElement("p");
+    c.className = "cat";
+    c.textContent = g.category || "Other";
+    const edit = document.createElement("button");
+    edit.className = "btn ghost";
+    edit.textContent = "Edit";
+    edit.onclick = () => {
+      editing = g;
+      if (!cats.includes(g.category) && g.category) setCats([...cats, g.category]);
+      $("name").value = g.name;
+      $("gcat").value = g.category || cats[0];
+      $("up").textContent = "Save changes";
+      $("cancel").hidden = false;
+      say("Edit කරනවා: " + g.name + ". Files optional.");
+      $("name").scrollIntoView();
+    };
+    const del = document.createElement("button");
+    del.className = "btn del";
+    del.textContent = "Remove";
+    let sure = false;
+    del.onclick = () => {
+      if (!sure) { sure = true; del.textContent = "Tap again"; return; }
+      run(async () => {
+        const next = ((await readJSON("games.json")) || []).filter(x => x.path !== g.path);
+        await writeJSON("games.json", next);
+        render(next);
+        say("Site එකෙන් අයින් කළා.");
+      });
+    };
+    card.append(h, c, edit, document.createTextNode(" "), del);
+    return card;
+  }));
+}
+$("cancel").onclick = () => { resetForm(); say(""); };
+
+/* ---------- Site settings ---------- */
+$("loadall").onclick = () => run(async () => {
+  const s = (await readJSON("site.json")) || {};
+  $("sname_in").value = s.name || "";
+  $("cats").value = (s.categories || cats).join(", ");
+  setCats(s.categories && s.categories.length ? s.categories : cats);
+  render((await readJSON("games.json")) || []);
+  say("Load වුණා.");
+});
+$("save_site").onclick = () => run(async () => {
+  const cur = (await readJSON("site.json")) || {};
+  const name = $("sname_in").value.trim() || cur.name || "Games";
+  const categories = parseCats($("cats").value);
+  const finalCats = categories.length ? categories : cats;
+  let logo = cur.logo || "";
+  const file = $("logo_in").files[0];
+  if (file) {
+    const ext = (file.name.split(".").pop() || "png").toLowerCase().replace(/[^a-z0-9]/g, "") || "png";
+    const p = "site/logo-" + Date.now() + "." + ext;
+    say("Logo upload වෙනවා…");
+    await put(p, await b64File(file));
+    logo = p;
+  }
+  await writeJSON("site.json", { name, categories: finalCats, logo });
+  setCats(finalCats);
+  $("logo_in").value = "";
+  say("Site settings save වුණා.");
+});
+
+/* ---------- Visitors ---------- */
+const dayKey = d => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+function statCard(title, value) {
+  const c = document.createElement("div");
+  c.className = "card";
+  const t = document.createElement("p");
+  t.className = "cat";
+  t.textContent = title;
+  const v = document.createElement("h3");
+  v.textContent = String(value);
+  c.append(t, v);
+  return c;
+}
+$("stats").onclick = async () => {
+  const base = DB_URL.replace(/\/$/, "");
+  try {
+    const get = p => fetch(base + p + ".json", { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(); return r.json(); });
+    const [daily, total] = await Promise.all([get("/daily"), get("/views")]);
+    const d = daily || {};
+    const today = new Date();
+    const days = [];
+    for (let i = 6; i >= 0; i--) {
+      const x = new Date(today);
+      x.setDate(today.getDate() - i);
+      days.push({ key: dayKey(x), n: d[dayKey(x)] || 0 });
+    }
+    const mon = dayKey(today).slice(0, 7);
+    const monthN = Object.entries(d).filter(([k]) => k.startsWith(mon)).reduce((a, [, v]) => a + v, 0);
+    $("stat-out").replaceChildren(
+      statCard("අද", d[dayKey(today)] || 0),
+      statCard("මේ සතිය (දින 7)", days.reduce((a, x) => a + x.n, 0)),
+      statCard("මේ මාසය", monthN),
+      statCard("මුළු කාලය", total || 0),
+      ...days.map(x => statCard(x.key, x.n))
+    );
+    say("Stats load වුණා.");
+  } catch (e) {
+    say("Stats load කරන්න බැරි වුණා. Firebase rules පරීක්ෂා කරන්න.");
+  }
+};
+
+setCats(cats);
+renderQueue();
+</script>
+</body>
+</html>
